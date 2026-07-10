@@ -1,0 +1,90 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: sentryops-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-sentryops}
+      MYSQL_USER: ${DB_USERNAME:-sentry}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootsecret}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-rootsecret}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: php:8.5-cli
+    container_name: sentryops-backend
+    restart: unless-stopped
+    working_dir: /var/www/html
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      APP_NAME: SentryOps
+      APP_ENV: local
+      APP_KEY: ${APP_KEY:-}
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:8080
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-sentryops}
+      DB_USERNAME: ${DB_USERNAME:-sentry}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      INGEST_API_TOKEN: ${INGEST_API_TOKEN:-changeme-ingest-token}
+      AI_SERVICE_URL: http://ai-service:8001
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./backend:/var/www/html
+    command: php artisan serve --host=0.0.0.0 --port=8080
+    # Note: for local dev, run `php artisan serve --port=8080` directly in backend/
+    # Docker compose is mainly for MySQL + AI service + phpmyadmin
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: sentryops-ai
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      AI_SERVICE_HOST: 0.0.0.0
+      AI_SERVICE_PORT: 8001
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_DATABASE:-sentryops}
+      DB_USER: ${DB_USERNAME:-sentry}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      ANOMALY_CONTAMINATION: "0.05"
+      FORECAST_HORIZON_DAYS: "7"
+      MIN_SAMPLES_FOR_INSIGHT: "14"
+    ports:
+      - "8001:8001"
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: sentryops-pma
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      UPLOAD_LIMIT: 64M
+    ports:
+      - "8081:80"
+
+volumes:
+  mysql_data:
+  backend_storage:
