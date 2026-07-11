@@ -60,6 +60,7 @@ services:
     environment:
       AI_SERVICE_HOST: 0.0.0.0
       AI_SERVICE_PORT: 8001
+      DB_CONNECTION: sqlite
       DB_HOST: mysql
       DB_PORT: 3306
       DB_NAME: ${DB_DATABASE:-sentryops}
@@ -68,6 +69,8 @@ services:
       ANOMALY_CONTAMINATION: "0.05"
       FORECAST_HORIZON_DAYS: "7"
       MIN_SAMPLES_FOR_INSIGHT: "14"
+    volumes:
+      - ./backend:/backend
     ports:
       - "8001:8001"
 

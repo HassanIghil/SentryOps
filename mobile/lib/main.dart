@@ -57,7 +57,10 @@ class SentryOpsApp extends StatelessWidget {
           return MaterialPageRoute(builder: (_) => const ThresholdsScreen());
         }
         if (settings.name == '/thresholds/new') {
-          return MaterialPageRoute(builder: (_) => const ThresholdFormScreen());
+          final preset = settings.arguments is Map<String, dynamic>
+              ? settings.arguments as Map<String, dynamic>
+              : null;
+          return MaterialPageRoute(builder: (_) => ThresholdFormScreen(preset: preset));
         }
         if (settings.name == '/notifications') {
           return MaterialPageRoute(builder: (_) => const NotificationsScreen());
@@ -190,7 +193,7 @@ class _ShellState extends State<Shell> {
 }
 
 // ---------------------------------------------------------------------------
-// AI Insights Copilot — premium hero banner + bento grid layout.
+// AI Insights Copilot — grouped risk, prediction, and one-tap action cards.
 // ---------------------------------------------------------------------------
 class _InsightsScreen extends StatefulWidget {
   const _InsightsScreen();
@@ -202,6 +205,7 @@ class _InsightsScreen extends StatefulWidget {
 class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProviderStateMixin {
   Map<String, dynamic>? _data;
   bool _loading = true;
+  String? _error;
   late final AnimationController _animController;
   late final Animation<double> _fadeAnimation;
 
@@ -212,7 +216,7 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
       vsync: this,
       duration: const Duration(milliseconds: 600),
     );
-    _fadeAnimation = CurvedAnimation(parent: _animController, curve: Curves.easeIn);
+    _fadeAnimation = CurvedAnimation(parent: _animController, curve: Curves.easeInOut);
     _load();
   }
 
@@ -224,7 +228,11 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
 
   Future<void> _load() async {
     if (!mounted) return;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
     try {
       final api = context.read<ApiService>();
       final data = await api.getAiSummary();
@@ -234,10 +242,12 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
         _loading = false;
       });
       _animController.forward(from: 0.0);
-    } catch (_) {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
     }
   }
 
@@ -246,73 +256,91 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_data == null || _data!.isEmpty) {
+
+    if (_error != null) {
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.cloud_off_outlined, size: 64, color: AppColors.secondary.withValues(alpha: 0.5)),
-            const SizedBox(height: 16),
-            Text(
-              'AI Service Offline',
-              style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.onSurface),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Verify the FastAPI service is running locally.',
-              style: GoogleFonts.inter(color: AppColors.secondary),
-            ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: _load,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Try Again'),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.cloud_off_outlined, size: 64, color: AppColors.secondary.withValues(alpha: 0.5)),
+              const SizedBox(height: 16),
+              Text(
+                'AI Service Offline',
+                style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.onSurface),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(color: AppColors.secondary),
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Try Again'),
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    final anomalies = (_data!['anomalies'] as List?) ?? [];
-    final suggestions = (_data!['threshold_suggestions'] as List?) ?? [];
-    final forecast = (_data!['volume_forecast'] as List?) ?? [];
+    final data = _data ?? <String, dynamic>{};
+    final summary = _map(data['summary']);
+    final priorityServers = _mapList(data['priority_servers']);
+    final topActions = _mapList(data['top_actions']);
+    final anomalies = _mapList(data['anomalies']);
+    final suggestions = _mapList(data['threshold_suggestions']);
+    final forecast = _mapList(data['volume_forecast']);
+    final projections = _mapList(data['disk_usage_projection']);
+    final topAction = topActions.isNotEmpty ? _map(topActions.first['action']) : <String, dynamic>{};
 
     return RefreshIndicator(
       onRefresh: _load,
       child: FadeTransition(
         opacity: _fadeAnimation,
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           children: [
-            // ── Hero Banner ──
-            _heroBanner(),
+            _heroBanner(summary),
+            const SizedBox(height: 16),
+            _actionBar(topAction),
             const SizedBox(height: 24),
-
-            // ── Anomalies Section ──
-            _sectionHeader('Detected Anomalies', Icons.radar, AppColors.secondary),
-            const SizedBox(height: 8),
+            _sectionHeader('Priority servers', Icons.insights, AppColors.primary),
+            const SizedBox(height: 12),
+            if (priorityServers.isEmpty)
+              _emptyCard('No servers need intervention right now.', Icons.check_circle_outline, AppColors.success)
+            else
+              ...priorityServers.map((server) => _priorityServerCard(server)),
+            const SizedBox(height: 24),
+            _sectionHeader('Recommended thresholds', Icons.tune, AppColors.secondary),
+            const SizedBox(height: 12),
+            if (suggestions.isEmpty)
+              _emptyCard('No recommendations yet. Collect more runs.', Icons.info_outline, AppColors.secondary)
+            else
+              ...suggestions.map((suggestion) => _thresholdCard(suggestion)),
+            const SizedBox(height: 24),
+            _sectionHeader('Detected anomalies', Icons.radar, AppColors.secondary),
+            const SizedBox(height: 12),
             if (anomalies.isEmpty)
               _emptyCard('All clear. No sync pattern anomalies.', Icons.check_circle, AppColors.success)
             else
-              ...anomalies.map<Widget>((a) => _anomalyCard(a)),
+              ...anomalies.take(4).map((anomaly) => _anomalyCard(anomaly)),
             const SizedBox(height: 24),
-
-            // ── Recommendations Section ──
-            _sectionHeader('Copilot Recommendations', Icons.lightbulb, AppColors.primary),
-            const SizedBox(height: 8),
-            if (suggestions.isEmpty)
-              _emptyCard('No recommendations yet. Collect more logs.', Icons.info_outline, AppColors.secondary)
-            else
-              _recommendationsCard(suggestions),
-            const SizedBox(height: 24),
-
-            // ── Forecast Section ──
-            _sectionHeader('Disk Capacity Forecasts', Icons.timeline, AppColors.secondary),
-            const SizedBox(height: 8),
-            if (forecast.isEmpty)
-              _emptyCard('Not enough data points yet (requires ≥14 days).', Icons.info_outline, AppColors.secondary)
-            else
-              _forecastCard(forecast),
+            _sectionHeader('Forecast & pressure', Icons.trending_up, AppColors.secondary),
+            const SizedBox(height: 12),
+            if (forecast.isEmpty && projections.isEmpty)
+              _emptyCard('Not enough data points yet (requires 14+ days).', Icons.auto_graph, AppColors.secondary)
+            else ...[
+              if (projections.isNotEmpty) _projectionCard(projections.first),
+              if (forecast.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _forecastCard(forecast),
+              ],
+            ],
             const SizedBox(height: 20),
           ],
         ),
@@ -320,8 +348,102 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
     );
   }
 
-  // ── Hero Banner (gradient card matching the mockup) ──
-  Widget _heroBanner() {
+  Map<String, dynamic> _map(dynamic value) {
+    if (value is Map) {
+      return Map<String, dynamic>.from(value);
+    }
+    return <String, dynamic>{};
+  }
+
+  List<Map<String, dynamic>> _mapList(dynamic value) {
+    if (value is! List) {
+      return <Map<String, dynamic>>[];
+    }
+    return value.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
+  String _text(dynamic value, {String fallback = '—'}) {
+    if (value == null) {
+      return fallback;
+    }
+    return value.toString();
+  }
+
+  double _double(dynamic value, {double fallback = 0}) {
+    if (value == null) {
+      return fallback;
+    }
+    return double.tryParse(value.toString()) ?? fallback;
+  }
+
+  int _int(dynamic value, {int fallback = 0}) {
+    if (value == null) {
+      return fallback;
+    }
+    return int.tryParse(value.toString()) ?? fallback;
+  }
+
+  String _formatBytes(dynamic value) {
+    final bytes = _double(value);
+    return '${(bytes / 1e9).toStringAsFixed(1)} GB';
+  }
+
+  String _formatDate(dynamic value) {
+    if (value == null) return 'recent';
+    final parsed = DateTime.tryParse(value.toString());
+    if (parsed == null) return value.toString();
+    return '${parsed.year}-${parsed.month.toString().padLeft(2, '0')}-${parsed.day.toString().padLeft(2, '0')}';
+  }
+
+  Color _severityColor(String severity) {
+    switch (severity) {
+      case 'critical':
+        return AppColors.error;
+      case 'high':
+        return Colors.deepOrange;
+      case 'medium':
+        return Colors.orange;
+      default:
+        return AppColors.success;
+    }
+  }
+
+  String _metricLabel(String metric) {
+    switch (metric) {
+      case 'volume_bytes':
+        return 'Backup volume';
+      case 'duration_seconds':
+        return 'Duration';
+      case 'failure_rate':
+        return 'Failure rate';
+      default:
+        return metric.replaceAll('_', ' ');
+    }
+  }
+
+  Future<void> _openThreshold(Map<String, dynamic>? action) async {
+    if (action == null || action.isEmpty) {
+      Navigator.pushNamed(context, '/thresholds');
+      return;
+    }
+
+    final preset = {
+      'server_id': action['server_id'],
+      'metric': action['metric'],
+      'operator': action['operator'],
+      'value': action['value'],
+    };
+    await Navigator.pushNamed(context, '/thresholds/new', arguments: preset);
+  }
+
+  Widget _heroBanner(Map<String, dynamic> summary) {
+    final status = _text(summary['status'], fallback: 'watch');
+    final headline = _text(summary['headline'], fallback: 'AI is watching for drift');
+    final subheadline = _text(
+      summary['subheadline'],
+      fallback: 'The model is grouping anomalies, threshold opportunities, and forecast pressure.',
+    );
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -330,53 +452,51 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primaryContainer.withValues(alpha: 0.3),
-            blurRadius: 25,
-            offset: const Offset(0, 10),
-            spreadRadius: -5,
+            color: AppColors.primaryContainer.withValues(alpha: 0.24),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+            spreadRadius: -6,
           ),
         ],
       ),
       child: Stack(
         children: [
-          // Decorative glow
           Positioned(
-            top: -40,
-            right: -30,
+            top: -42,
+            right: -28,
             child: Container(
-              width: 160,
-              height: 160,
+              width: 170,
+              height: 170,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.1),
+                color: Colors.white.withValues(alpha: 0.08),
               ),
             ),
           ),
           Positioned(
-            bottom: -30,
-            left: 10,
+            bottom: -28,
+            left: 4,
             child: Container(
-              width: 100,
-              height: 100,
+              width: 110,
+              height: 110,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.primaryFixed.withValues(alpha: 0.15),
+                color: AppColors.primaryFixed.withValues(alpha: 0.12),
               ),
             ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Badge
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: Colors.white.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -395,11 +515,21 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              Text(
+                status.toUpperCase(),
+                style: GoogleFonts.inter(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.08,
+                  color: Colors.white.withValues(alpha: 0.8),
+                ),
+              ),
               const SizedBox(height: 16),
               Text(
-                'AI Insights',
+                headline,
                 style: GoogleFonts.inter(
-                  fontSize: 32,
+                  fontSize: 28,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.02,
                   color: Colors.white,
@@ -407,18 +537,91 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
               ),
               const SizedBox(height: 8),
               Text(
-                'Vigilance system is monitoring events across your infrastructure. System health is nominal.',
+                subheadline,
                 style: GoogleFonts.inter(
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
-                  color: Colors.white.withValues(alpha: 0.8),
+                  color: Colors.white.withValues(alpha: 0.82),
                   height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(child: _miniStat('Risk', _text(summary['at_risk_servers'], fallback: '0'))),
+                  const SizedBox(width: 12),
+                  Expanded(child: _miniStat('Critical', _text(summary['critical_servers'], fallback: '0'))),
+                  const SizedBox(width: 12),
+                  Expanded(child: _miniStat('Confidence', '${_int(summary['confidence'], fallback: 0)}%')),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(
+                _text(summary['next_action'], fallback: 'Create an alert and review the top-risk server.'),
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: Colors.white.withValues(alpha: 0.86),
+                  height: 1.4,
                 ),
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _miniStat(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: GoogleFonts.inter(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: 11,
+              color: Colors.white.withValues(alpha: 0.75),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _actionBar(Map<String, dynamic> topAction) {
+    return Row(
+      children: [
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: () => _openThreshold(topAction),
+            icon: const Icon(Icons.flash_on),
+            label: const Text('Create alert'),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.pushNamed(context, '/thresholds'),
+            icon: const Icon(Icons.tune),
+            label: const Text('Thresholds'),
+          ),
+        ),
+      ],
     );
   }
 
@@ -440,42 +643,267 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
       ),
       child: Row(
         children: [
           Icon(icon, color: color, size: 20),
           const SizedBox(width: 12),
-          Expanded(
-            child: Text(message, style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 14)),
+          Expanded(child: Text(message, style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 14))),
+        ],
+      ),
+    );
+  }
+
+  Widget _priorityServerCard(Map<String, dynamic> server) {
+    final severity = _text(server['severity'], fallback: 'low');
+    final severityColor = _severityColor(severity);
+    final signals = _mapList(server['signals']);
+    final actions = _mapList(server['recommended_actions']);
+    final action = actions.isNotEmpty ? actions.first : <String, dynamic>{};
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: severityColor.withValues(alpha: 0.12)),
+        boxShadow: ambientShadow,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _openThreshold(action),
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: severityColor.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.dns_outlined, color: severityColor, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _text(server['hostname'], fallback: 'Server'),
+                                  style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: severityColor.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  severity.toUpperCase(),
+                                  style: GoogleFonts.inter(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.06,
+                                    color: severityColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _text(server['summary'], fallback: 'No summary available.'),
+                            style: GoogleFonts.inter(fontSize: 13, color: AppColors.secondary, height: 1.35),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _pill('${_int(server['anomaly_count'])} anomalies', Icons.warning_amber_rounded, severityColor),
+                    _pill('${_int(server['failed_count'])} failed runs', Icons.error_outline, AppColors.error),
+                    if (server['failure_rate'] != null)
+                      _pill('${_double(server['failure_rate']).toStringAsFixed(1)}% failure rate', Icons.percent, AppColors.primary),
+                  ],
+                ),
+                if (signals.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Signals',
+                    style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.outline),
+                  ),
+                  const SizedBox(height: 8),
+                  ...signals.take(2).map((signal) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.bolt, size: 14, color: severityColor),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _text(signal['detail'], fallback: _text(signal['label'])),
+                              style: GoogleFonts.inter(fontSize: 12, color: AppColors.secondary, height: 1.35),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => _openThreshold(action),
+                        child: Text(_text(action['label'], fallback: 'Create alert')),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    OutlinedButton(
+                      onPressed: () => Navigator.pushNamed(context, '/thresholds'),
+                      child: const Text('Review'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(String label, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: color),
           ),
         ],
       ),
     );
   }
 
-  // ── Anomaly Card (red left-border accent) ──
-  Widget _anomalyCard(dynamic a) {
+  Widget _thresholdCard(Map<String, dynamic> suggestion) {
+    final metric = _text(suggestion['metric']);
+    final operator = _text(suggestion['operator']);
+    final action = {
+      'server_id': suggestion['server_id'],
+      'metric': suggestion['metric'],
+      'operator': suggestion['operator'],
+      'value': suggestion['value'],
+    };
+
+    final displayValue = metric == 'volume_bytes'
+        ? _formatBytes(suggestion['value'])
+        : metric == 'failure_rate'
+            ? '${(_double(suggestion['value']) <= 1 ? _double(suggestion['value']) * 100 : _double(suggestion['value'])).toStringAsFixed(0)}%'
+            : _text(suggestion['value']);
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.08)),
+        boxShadow: ambientShadow,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.primaryContainer.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.lightbulb_outline, color: AppColors.primary, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Alert when ${_metricLabel(metric)} $operator $displayValue',
+                    style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _text(suggestion['rationale']),
+                    style: GoogleFonts.inter(fontSize: 13, color: AppColors.secondary, height: 1.35),
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonal(
+                      onPressed: () => _openThreshold(action),
+                      child: const Text('Apply rule'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _anomalyCard(Map<String, dynamic> anomaly) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.error.withValues(alpha: 0.1)),
         boxShadow: ambientShadow,
       ),
       child: IntrinsicHeight(
         child: Row(
           children: [
-            // Red left accent bar
             Container(
               width: 4,
               decoration: const BoxDecoration(
                 color: AppColors.error,
                 borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(12),
-                  bottomLeft: Radius.circular(12),
+                  topLeft: Radius.circular(18),
+                  bottomLeft: Radius.circular(18),
                 ),
               ),
             ),
@@ -500,17 +928,17 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            a['hostname'] ?? 'Server',
-                            style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600),
+                            _text(anomaly['hostname'], fallback: 'Server'),
+                            style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            a['reason'] ?? '',
-                            style: GoogleFonts.inter(fontSize: 13, color: AppColors.secondary),
+                            _text(anomaly['reason']),
+                            style: GoogleFonts.inter(fontSize: 13, color: AppColors.secondary, height: 1.35),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 6),
                           Text(
-                            '${a['status'].toString().toUpperCase()} · ${(a['volume_copied_bytes'] / 1e9).toStringAsFixed(2)} GB',
+                            '${_text(anomaly['status']).toUpperCase()} · ${_formatBytes(anomaly['volume_copied_bytes'])}',
                             style: GoogleFonts.inter(fontSize: 11, color: AppColors.outline),
                           ),
                         ],
@@ -526,95 +954,69 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
     );
   }
 
-  // ── Recommendations Card (list inside a white card) ──
-  Widget _recommendationsCard(List suggestions) {
+  Widget _projectionCard(Map<String, dynamic> projection) {
+    final current = _double(projection['current_cumulative_bytes']);
+    final projected = _double(projection['projected_cumulative_bytes']);
+    final slope = _double(projection['trend_slope_per_day']);
+    final pressureColor = projected > current ? AppColors.primary : AppColors.success;
+    final change = projected > current ? '+${((projected - current) / 1e9).toStringAsFixed(1)} GB' : 'Stable';
+
     return Container(
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: pressureColor.withValues(alpha: 0.08)),
         boxShadow: ambientShadow,
       ),
       child: Column(
-        children: suggestions.asMap().entries.map<Widget>((entry) {
-          final i = entry.key;
-          final s = entry.value;
-          final String metricLabel = s['metric'] == 'volume_bytes'
-              ? 'Volume'
-              : s['metric'] == 'duration_seconds'
-                  ? 'Duration'
-                  : s['metric'] == 'failure_rate'
-                      ? 'Failure Rate'
-                      : s['metric'];
-          final String operatorSymbol = s['operator'] == 'lt'
-              ? '<'
-              : s['operator'] == 'gt'
-                  ? '>'
-                  : s['operator'];
-          final String displayVal = s['metric'] == 'volume_bytes'
-              ? '${(s['value'] / 1e9).toStringAsFixed(1)} GB'
-              : s['metric'] == 'failure_rate'
-                  ? '${(s['value'] * 100).toStringAsFixed(0)}%'
-                  : '${s['value']}';
-
-          return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryContainer.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.lightbulb_outline, color: AppColors.primary, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Alert if $metricLabel $operatorSymbol $displayVal',
-                            style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            s['rationale'] ?? '',
-                            style: GoogleFonts.inter(fontSize: 13, color: AppColors.secondary),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+              Expanded(
+                child: Text(
+                  _text(projection['hostname'], fallback: 'Server'),
+                  style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
               ),
-              if (i < suggestions.length - 1) Divider(height: 1, color: Colors.black.withValues(alpha: 0.05)),
+              Text(
+                change,
+                style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w800, color: pressureColor),
+              ),
             ],
-          );
-        }).toList(),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Current ${_formatBytes(current)} → projected ${_formatBytes(projected)}',
+            style: GoogleFonts.inter(fontSize: 12, color: AppColors.secondary),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            slope > 0
+                ? 'Capacity pressure is rising by ${_formatBytes(slope.abs())} per day.'
+                : 'Capacity pressure is steady or easing.',
+            style: GoogleFonts.inter(fontSize: 12, color: AppColors.secondary),
+          ),
+        ],
       ),
     );
   }
 
-  // ── Forecast Card (progress bars) ──
-  Widget _forecastCard(List forecast) {
+  Widget _forecastCard(List<Map<String, dynamic>> forecast) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
         boxShadow: ambientShadow,
       ),
       child: Column(
-        children: forecast.take(5).map<Widget>((f) {
-          final hostname = f['hostname'] ?? 'Server';
-          final volGB = (f['forecast_volume_bytes'] / 1e9).toStringAsFixed(2);
+        children: forecast.take(5).map<Widget>((item) {
+          final hostname = _text(item['hostname'], fallback: 'Server');
+          final volBytes = _double(item['forecast_volume_bytes']);
           return Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: Column(
@@ -623,20 +1025,22 @@ class _InsightsScreenState extends State<_InsightsScreen> with SingleTickerProvi
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(hostname, style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600)),
+                    Expanded(
+                      child: Text(hostname, style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700)),
+                    ),
                     Text(
-                      '$volGB GB',
-                      style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primary),
+                      _formatBytes(volBytes),
+                      style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.primary),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text('Day: ${f['day']}', style: GoogleFonts.inter(fontSize: 11, color: AppColors.outline)),
+                Text('Day: ${_formatDate(item['day'])}', style: GoogleFonts.inter(fontSize: 11, color: AppColors.outline)),
                 const SizedBox(height: 8),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
                   child: LinearProgressIndicator(
-                    value: (f['forecast_volume_bytes'] / 1e10).clamp(0.0, 1.0),
+                    value: (volBytes / 1e10).clamp(0.0, 1.0),
                     minHeight: 6,
                     backgroundColor: AppColors.surfaceContainer,
                     color: AppColors.primaryContainer,

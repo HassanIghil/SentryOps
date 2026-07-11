@@ -6,10 +6,35 @@ import '../services/api_service.dart';
 
 class ThresholdFormScreen extends StatefulWidget {
   final AlertThreshold? threshold;
-  const ThresholdFormScreen({super.key, this.threshold});
+  final Map<String, dynamic>? preset;
+  const ThresholdFormScreen({super.key, this.threshold, this.preset});
 
   @override
   State<ThresholdFormScreen> createState() => _ThresholdFormScreenState();
+}
+
+String _presetValueText(Map<String, dynamic>? preset) {
+  final value = preset?['value'];
+  if (value == null) {
+    return '';
+  }
+  return value.toString();
+}
+
+String? _presetString(Map<String, dynamic>? preset, String key) {
+  final value = preset?[key];
+  if (value == null) {
+    return null;
+  }
+  return value.toString();
+}
+
+int? _presetInt(Map<String, dynamic>? preset, String key) {
+  final value = preset?[key];
+  if (value == null) {
+    return null;
+  }
+  return int.tryParse(value.toString());
 }
 
 class _ThresholdFormScreenState extends State<ThresholdFormScreen> with SingleTickerProviderStateMixin {
@@ -28,6 +53,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen> with SingleTi
     {'value': 'volume_bytes', 'label': 'Backup Volume (Bytes)'},
     {'value': 'duration_seconds', 'label': 'Sync Duration (Seconds)'},
     {'value': 'disk_free_percent', 'label': 'Disk Free Space (%)'},
+  {'value': 'failure_rate', 'label': 'Failure Rate (%)'},
   ];
 
   static const _operators = [
@@ -45,11 +71,12 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen> with SingleTi
   void initState() {
     super.initState();
     final t = widget.threshold;
-    _metric = t?.metric ?? 'volume_bytes';
-    _operator = t?.operator ?? 'lt';
-    _valueController = TextEditingController(text: t?.value.toString() ?? '');
+    final preset = widget.preset;
+    _metric = t?.metric ?? _presetString(preset, 'metric') ?? 'volume_bytes';
+    _operator = t?.operator ?? _presetString(preset, 'operator') ?? 'lt';
+    _valueController = TextEditingController(text: t?.value.toString() ?? _presetValueText(preset));
     _isActive = t?.isActive ?? true;
-    _selectedServerId = t?.serverId;
+    _selectedServerId = t?.serverId ?? _presetInt(preset, 'server_id');
 
     _animController = AnimationController(
       vsync: this,
