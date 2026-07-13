@@ -4,67 +4,65 @@ import 'package:google_fonts/google_fonts.dart';
 /// Design tokens extracted from the HTML mockups.
 abstract final class AppColors {
   // Primary
-  static const primary = Color(0xFF3525CD);
-  static const primaryContainer = Color(0xFF4F46E5);
+  static const primary = Color(0xFF102A43);
+  static const primaryContainer = Color(0xFFDCE9FF);
   static const onPrimary = Color(0xFFFFFFFF);
-  static const onPrimaryContainer = Color(0xFFDAD7FF);
-  static const primaryFixed = Color(0xFFE2DFFF);
-  static const primaryFixedDim = Color(0xFFC3C0FF);
+  static const onPrimaryContainer = Color(0xFF102A43);
+  static const primaryFixed = Color(0xFFB8D1FF);
+  static const primaryFixedDim = Color(0xFF9BB7F5);
 
   // Secondary
-  static const secondary = Color(0xFF575E70);
-  static const secondaryContainer = Color(0xFFD9DFF5);
-  static const onSecondary = Color(0xFFFFFFFF);
-  static const onSecondaryContainer = Color(0xFF5C6274);
+  static const secondary = Color(0xFF475569);
+  static const secondaryContainer = Color(0xFFE9EDF4);
+  static const onSecondary = Color(0xFF0F172A);
+  static const onSecondaryContainer = Color(0xFF475569);
 
   // Tertiary
-  static const tertiary = Color(0xFF00524C);
-  static const tertiaryContainer = Color(0xFF006C64);
-  static const onTertiary = Color(0xFFFFFFFF);
-  static const tertiaryFixed = Color(0xFF9CF2E8);
+  static const tertiary = Color(0xFF0F766E);
+  static const tertiaryContainer = Color(0xFFD9F0EE);
+  static const onTertiary = Color(0xFF0F766E);
 
   // Error
-  static const error = Color(0xFFBA1A1A);
-  static const errorContainer = Color(0xFFFFDAD6);
+  static const error = Color(0xFFDC2626);
+  static const errorContainer = Color(0xFFFBE4E4);
   static const onError = Color(0xFFFFFFFF);
-  static const onErrorContainer = Color(0xFF93000A);
+  static const onErrorContainer = Color(0xFF7F1D1D);
 
   // Surfaces
-  static const background = Color(0xFFF9F9FA);
-  static const surface = Color(0xFFF9F9FA);
+  static const background = Color(0xFFF7F8FC);
+  static const surface = Color(0xFFFFFFFF);
   static const surfaceContainerLowest = Color(0xFFFFFFFF);
-  static const surfaceContainer = Color(0xFFEEEEEF);
-  static const surfaceContainerHigh = Color(0xFFE8E8E9);
-  static const surfaceContainerHighest = Color(0xFFE2E2E3);
-  static const surfaceContainerLow = Color(0xFFF3F3F4);
-  static const surfaceVariant = Color(0xFFE2E2E3);
-  static const surfaceTint = Color(0xFF4D44E3);
-  static const inverseSurface = Color(0xFF2F3132);
-  static const inverseOnSurface = Color(0xFFF0F1F2);
-  static const inversePrimary = Color(0xFFC3C0FF);
+  static const surfaceContainer = Color(0xFFF3F6FB);
+  static const surfaceContainerHigh = Color(0xFFECF1F9);
+  static const surfaceContainerHighest = Color(0xFFF9FBFF);
+  static const surfaceContainerLow = Color(0xFFF9FBFF);
+  static const surfaceVariant = Color(0xFFDBE4F0);
+  static const inverseSurface = Color(0xFF102A43);
+  static const inverseOnSurface = Color(0xFFF8FAFC);
+  static const inversePrimary = Color(0xFF93C5FD);
 
   // Content
-  static const onBackground = Color(0xFF1A1C1D);
-  static const onSurface = Color(0xFF1A1C1D);
-  static const onSurfaceVariant = Color(0xFF464555);
-  static const outline = Color(0xFF777587);
-  static const outlineVariant = Color(0xFFC7C4D8);
+  static const onBackground = Color(0xFF0F172A);
+  static const onSurface = Color(0xFF0F172A);
+  static const onSurfaceVariant = Color(0xFF475569);
+  static const outline = Color(0xFFCBD5E1);
+  static const outlineVariant = Color(0xFFD6DDE8);
 
   // Semantic
-  static const success = Color(0xFF10B981);
-  static const successContainer = Color(0xFFD1FAE5);
+  static const success = Color(0xFF0F9D58);
+  static const successContainer = Color(0xFFE8F8F0);
 }
 
 /// Ambient shadow matching the mockup's `shadow-ambient`.
 List<BoxShadow> get ambientShadow => [
       BoxShadow(
-        color: AppColors.primaryContainer.withValues(alpha: 0.05),
-        blurRadius: 6,
-        offset: const Offset(0, 4),
-        spreadRadius: -1,
+        color: AppColors.outline.withValues(alpha: 0.18),
+        blurRadius: 10,
+        offset: const Offset(0, 6),
+        spreadRadius: -4,
       ),
       BoxShadow(
-        color: AppColors.primaryContainer.withValues(alpha: 0.05),
+        color: AppColors.outline.withValues(alpha: 0.12),
         blurRadius: 4,
         offset: const Offset(0, 2),
         spreadRadius: -2,
@@ -119,14 +117,14 @@ abstract final class AppTheme {
         centerTitle: false,
         elevation: 0,
         scrolledUnderElevation: 0,
-        backgroundColor: AppColors.surfaceContainerLowest.withValues(alpha: 0.85),
+        backgroundColor: AppColors.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
         foregroundColor: AppColors.onSurface,
         titleTextStyle: GoogleFonts.inter(
           fontSize: 20,
           fontWeight: FontWeight.w800,
           letterSpacing: -0.3,
-          color: AppColors.primary,
+          color: AppColors.onSurface,
         ),
       ),
       cardTheme: CardThemeData(
@@ -134,16 +132,16 @@ abstract final class AppTheme {
         color: AppColors.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: Colors.black.withValues(alpha: 0.05)),
+          borderRadius: BorderRadius.zero,
+          side: BorderSide(color: AppColors.outline.withValues(alpha: 0.2)),
         ),
         margin: EdgeInsets.zero,
       ),
       navigationBarTheme: NavigationBarThemeData(
         elevation: 0,
-        backgroundColor: AppColors.surfaceContainerLowest.withValues(alpha: 0.85),
+        backgroundColor: AppColors.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: AppColors.secondaryContainer,
+        indicatorColor: AppColors.primaryContainer,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -155,7 +153,7 @@ abstract final class AppTheme {
           if (states.contains(WidgetState.selected)) {
             return GoogleFonts.inter(
               fontSize: 11,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               letterSpacing: 0.08,
               color: AppColors.primary,
             );
@@ -169,7 +167,7 @@ abstract final class AppTheme {
         }),
       ),
       dividerTheme: DividerThemeData(
-        color: Colors.black.withValues(alpha: 0.05),
+        color: AppColors.outlineVariant,
         thickness: 1,
         space: 1,
       ),
@@ -177,16 +175,16 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.primary,
           foregroundColor: AppColors.onPrimary,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          textStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700),
           elevation: 0,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.primary,
-          side: const BorderSide(color: AppColors.outlineVariant),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          side: BorderSide(color: AppColors.outline.withValues(alpha: 0.5)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
           textStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
@@ -194,24 +192,24 @@ abstract final class AppTheme {
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.onPrimary,
         elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surfaceContainerLow,
+        fillColor: AppColors.surfaceContainerHigh,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppColors.outlineVariant),
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: AppColors.outline.withValues(alpha: 0.45)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppColors.outlineVariant),
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: AppColors.outline.withValues(alpha: 0.45)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.zero,
           borderSide: const BorderSide(color: AppColors.primary, width: 2),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
         labelStyle: GoogleFonts.inter(color: AppColors.secondary),
       ),
     );

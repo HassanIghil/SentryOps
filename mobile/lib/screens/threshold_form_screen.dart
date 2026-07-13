@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/alert_threshold.dart';
 import '../models/server.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 
 class ThresholdFormScreen extends StatefulWidget {
   final AlertThreshold? threshold;
@@ -37,7 +38,8 @@ int? _presetInt(Map<String, dynamic>? preset, String key) {
   return int.tryParse(value.toString());
 }
 
-class _ThresholdFormScreenState extends State<ThresholdFormScreen> with SingleTickerProviderStateMixin {
+class _ThresholdFormScreenState extends State<ThresholdFormScreen>
+    with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   late String _metric;
   late String _operator;
@@ -53,7 +55,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen> with SingleTi
     {'value': 'volume_bytes', 'label': 'Backup Volume (Bytes)'},
     {'value': 'duration_seconds', 'label': 'Sync Duration (Seconds)'},
     {'value': 'disk_free_percent', 'label': 'Disk Free Space (%)'},
-  {'value': 'failure_rate', 'label': 'Failure Rate (%)'},
+    {'value': 'failure_rate', 'label': 'Failure Rate (%)'},
   ];
 
   static const _operators = [
@@ -74,7 +76,9 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen> with SingleTi
     final preset = widget.preset;
     _metric = t?.metric ?? _presetString(preset, 'metric') ?? 'volume_bytes';
     _operator = t?.operator ?? _presetString(preset, 'operator') ?? 'lt';
-    _valueController = TextEditingController(text: t?.value.toString() ?? _presetValueText(preset));
+    _valueController = TextEditingController(
+      text: t?.value.toString() ?? _presetValueText(preset),
+    );
     _isActive = t?.isActive ?? true;
     _selectedServerId = t?.serverId ?? _presetInt(preset, 'server_id');
 
@@ -82,7 +86,10 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen> with SingleTi
       vsync: this,
       duration: const Duration(milliseconds: 500),
     );
-    _fadeAnimation = CurvedAnimation(parent: _animController, curve: Curves.easeIn);
+    _fadeAnimation = CurvedAnimation(
+      parent: _animController,
+      curve: Curves.easeIn,
+    );
 
     _loadServers();
   }
@@ -161,18 +168,10 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen> with SingleTi
       appBar: AppBar(
         title: Text(isEdit ? 'Edit Alert Rule' : 'Create Alert Rule'),
         elevation: 0,
-        backgroundColor: Colors.transparent,
-        flexibleSpace: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [theme.colorScheme.primary, theme.colorScheme.primary.withBlue(160)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.surfaceContainerLowest,
+        foregroundColor: AppColors.onSurface,
       ),
+      backgroundColor: AppColors.background,
       body: _loadingServers
           ? const Center(child: CircularProgressIndicator())
           : FadeTransition(
@@ -184,164 +183,186 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen> with SingleTi
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Card(
-                        elevation: 4,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                      Container(
+                        padding: const EdgeInsets.all(24.0),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: AppColors.outline.withValues(alpha: 0.3)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.outline.withValues(alpha: 0.08),
+                              blurRadius: 24,
+                              offset: const Offset(0, 12),
+                              spreadRadius: -8,
+                            ),
+                          ],
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(20.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Alert Conditions',
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: theme.colorScheme.primary,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Alert Conditions',
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Set the guardrails that keep backups and servers within healthy bounds.',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: AppColors.secondary,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            Text(
+                              'Target Server',
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            DropdownButtonFormField<int>(
+                              value: _selectedServerId,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.dns),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Define a rule to alert you when metrics fall outside boundaries.',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: Colors.grey.shade600,
-                                ),
-                              ),
-                              const Divider(height: 32),
-
-                              // Server Selection Dropdown
-                              Text(
-                                'Target Server',
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              DropdownButtonFormField<int>(
-                                value: _selectedServerId,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.dns),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
+                              items: _servers.map((s) {
+                                return DropdownMenuItem<int>(
+                                  value: s.id,
+                                  child: Text(
+                                    '${s.name} (${s.hostname})',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                ),
-                                items: _servers.map((s) {
-                                  return DropdownMenuItem<int>(
-                                    value: s.id,
-                                    child: Text('${s.name} (${s.hostname})'),
-                                  );
-                                }).toList(),
-                                onChanged: _saving ? null : (v) => setState(() => _selectedServerId = v),
-                                validator: (v) => v == null ? 'Server is required' : null,
+                                );
+                              }).toList(),
+                              onChanged: _saving ? null : (v) => setState(() => _selectedServerId = v),
+                              validator: (v) => v == null ? 'Server is required' : null,
+                            ),
+                            const SizedBox(height: 20),
+                            Text(
+                              'Condition Metric',
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
                               ),
-                              const SizedBox(height: 20),
-
-                              // Metric Dropdown
-                              Text(
-                                'Condition Metric',
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
+                            ),
+                            const SizedBox(height: 8),
+                            DropdownButtonFormField<String>(
+                              value: _metric,
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.speed),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              DropdownButtonFormField<String>(
-                                value: _metric,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.speed),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                ),
-                                items: _metrics.map((m) {
-                                  return DropdownMenuItem<String>(
-                                    value: m['value'],
-                                    child: Text(m['label']!),
-                                  );
-                                }).toList(),
-                                onChanged: _saving ? null : (v) => setState(() => _metric = v!),
-                              ),
-                              const SizedBox(height: 20),
-
-                              // Operator Dropdown
-                              Text(
-                                'Condition Operator',
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              DropdownButtonFormField<String>(
-                                value: _operator,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.compare_arrows),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                ),
-                                items: _operators.map((o) {
-                                  return DropdownMenuItem<String>(
-                                    value: o['value'],
-                                    child: Text(o['label']!),
-                                  );
-                                }).toList(),
-                                onChanged: _saving ? null : (v) => setState(() => _operator = v!),
+                              items: _metrics.map((m) {
+                                return DropdownMenuItem<String>(
+                                  value: m['value'],
+                                  child: Text(m['label']!),
+                                );
+                              }).toList(),
+                              onChanged: _saving ? null : (v) => setState(() => _metric = v!),
+                            ),
+                            const SizedBox(height: 20),
+                            Text(
+                              'Condition Operator',
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
                               ),
-                              const SizedBox(height: 20),
-
-                              // Threshold Value Textfield
-                              Text(
-                                'Threshold Value',
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
+                            ),
+                            const SizedBox(height: 8),
+                            DropdownButtonFormField<String>(
+                              value: _operator,
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.compare_arrows),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _valueController,
-                                enabled: !_saving,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.edit),
-                                  hintText: 'Enter numerical threshold value',
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                ),
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                validator: (v) {
-                                  if (v == null || v.isEmpty) return 'Required';
-                                  if (double.tryParse(v) == null) return 'Must be a valid number';
-                                  return null;
-                                },
+                              items: _operators.map((o) {
+                                return DropdownMenuItem<String>(
+                                  value: o['value'],
+                                  child: Text(o['label']!),
+                                );
+                              }).toList(),
+                              onChanged: _saving ? null : (v) => setState(() => _operator = v!),
+                            ),
+                            const SizedBox(height: 20),
+                            Text(
+                              'Threshold Value',
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
                               ),
-                              const SizedBox(height: 20),
-
-                              // Status Switch
-                              Container(
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.surfaceContainerHighest.withOpacity(0.3),
-                                  borderRadius: BorderRadius.circular(12),
+                            ),
+                            const SizedBox(height: 8),
+                            TextFormField(
+                              controller: _valueController,
+                              enabled: !_saving,
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.edit),
+                                hintText: 'Enter numerical threshold value',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
                                 ),
-                                child: SwitchListTile(
-                                  title: const Text(
-                                    'Active Rule',
-                                    style: TextStyle(fontWeight: FontWeight.bold),
-                                  ),
-                                  subtitle: const Text('Deactivating will pause alert evaluations'),
-                                  value: _isActive,
-                                  onChanged: _saving ? null : (v) => setState(() => _isActive = v),
-                                  secondary: Icon(
-                                    _isActive ? Icons.check_circle : Icons.pause_circle_filled,
-                                    color: _isActive ? Colors.green : Colors.grey,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                              ),
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              validator: (v) {
+                                if (v == null || v.isEmpty) {
+                                  return 'Required';
+                                }
+                                if (double.tryParse(v) == null) {
+                                  return 'Must be a valid number';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 20),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: SwitchListTile(
+                                title: const Text(
+                                  'Active Rule',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
+                                subtitle: const Text(
+                                  'Deactivating will pause alert evaluations',
+                                ),
+                                value: _isActive,
+                                onChanged: _saving ? null : (v) => setState(() => _isActive = v),
+                                secondary: Icon(
+                                  _isActive ? Icons.check_circle : Icons.pause_circle_filled,
+                                  color: _isActive ? Colors.green : Colors.grey,
+                                ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -366,7 +387,10 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen> with SingleTi
                                     const SizedBox(width: 8),
                                     Text(
                                       isEdit ? 'Update Alert Rule' : 'Save Alert Rule',
-                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ],
                                 ),

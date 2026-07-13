@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 
 class ThresholdsScreen extends StatefulWidget {
   const ThresholdsScreen({super.key});
@@ -93,6 +95,7 @@ class _ThresholdsScreenState extends State<ThresholdsScreen> with SingleTickerPr
     final theme = Theme.of(context);
 
     return Scaffold(
+      
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -108,21 +111,30 @@ class _ThresholdsScreenState extends State<ThresholdsScreen> with SingleTickerPr
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(
-                                  Icons.notifications_off_outlined,
-                                  size: 72,
-                                  color: theme.colorScheme.secondary.withOpacity(0.4),
+                                Container(
+                                  width: 80,
+                                  height: 80,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceContainerHighest,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: AppColors.outline.withValues(alpha: 0.3)),
+                                  ),
+                                  child: Icon(
+                                    Icons.notifications_off_outlined,
+                                    size: 40,
+                                    color: AppColors.secondary,
+                                  ),
                                 ),
-                                const SizedBox(height: 16),
-                                const Text(
+                                const SizedBox(height: 24),
+                                Text(
                                   'No Rules Configured',
-                                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                  style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w700),
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
                                   'Tap the Add button below to define backup threshold parameters.',
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(color: Colors.grey.shade600),
+                                  style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 14, height: 1.4),
                                 ),
                               ],
                             ),
@@ -130,7 +142,7 @@ class _ThresholdsScreenState extends State<ThresholdsScreen> with SingleTickerPr
                         ),
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(20),
                         itemCount: _thresholds.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 12),
                         itemBuilder: (context, index) {
@@ -157,106 +169,163 @@ class _ThresholdsScreenState extends State<ThresholdsScreen> with SingleTickerPr
                           }
 
                           String opLabel = op;
-                          if (op == 'lt') opLabel = 'less than';
-                          if (op == 'gt') opLabel = 'greater than';
-                          if (op == 'lte') opLabel = 'less or equal';
-                          if (op == 'gte') opLabel = 'greater or equal';
-                          if (op == 'eq') opLabel = 'equal';
+                          if (op == 'lt') {
+                            opLabel = 'less than';
+                          }
+                          if (op == 'gt') {
+                            opLabel = 'greater than';
+                          }
+                          if (op == 'lte') {
+                            opLabel = 'less or equal';
+                          }
+                          if (op == 'gte') {
+                            opLabel = 'greater or equal';
+                          }
+                          if (op == 'eq') {
+                            opLabel = 'equal';
+                          }
 
                           double displayVal = value.toDouble();
                           if (metric == 'volume_bytes') {
                             displayVal = displayVal / 1e9;
                           }
 
-                          return Card(
-                            elevation: 2,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              side: isAi
-                                  ? BorderSide(color: Colors.purple.withOpacity(0.3), width: 1)
-                                  : BorderSide(color: Colors.grey.shade200, width: 1),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16.0),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: (active
-                                              ? (isAi ? Colors.purple : theme.colorScheme.primary)
-                                              : Colors.grey)
-                                          .withOpacity(0.08),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      isAi ? Icons.auto_awesome : Icons.notifications_active_outlined,
-                                      color: active
-                                          ? (isAi ? Colors.purple.shade700 : theme.colorScheme.primary)
-                                          : Colors.grey,
-                                      size: 22,
-                                    ),
+                          final accentColor = isAi ? Colors.purple : theme.colorScheme.primary;
+
+                          return TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0.0, end: 1.0),
+                            duration: Duration(milliseconds: 300 + (index * 50)),
+                            curve: Curves.easeOut,
+                            builder: (context, value, child) {
+                              return Opacity(
+                                opacity: value,
+                                child: Transform.translate(
+                                  offset: Offset(0, 8 * (1 - value)),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceContainerLowest,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: AppColors.outline.withValues(alpha: 0.35)),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.outline.withValues(alpha: 0.08),
+                                    blurRadius: 16,
+                                    offset: const Offset(0, 4),
+                                    spreadRadius: -2,
                                   ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                ],
+                              ),
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(20),
+                                  onTap: () async {
+                                    final result = await Navigator.pushNamed(
+                                      context,
+                                      '/thresholds/new',
+                                      arguments: t,
+                                    );
+                                    if (result == true && mounted) {
+                                      await _loadThresholds();
+                                    }
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16.0),
+                                    child: Row(
                                       children: [
-                                        Row(
-                                          children: [
-                                            Text(
-                                              serverId != null ? 'Server ID: $serverId' : 'Global Scope',
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 14,
-                                                color: Colors.grey.shade800,
-                                              ),
-                                            ),
-                                            if (isAi) ...[
-                                              const SizedBox(width: 8),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                decoration: BoxDecoration(
-                                                  color: Colors.purple.shade50,
-                                                  borderRadius: BorderRadius.circular(4),
-                                                ),
-                                                child: Text(
-                                                  'AI RECOMMENDED',
-                                                  style: TextStyle(
-                                                    color: Colors.purple.shade700,
-                                                    fontSize: 8,
-                                                    fontWeight: FontWeight.bold,
+                                        Container(
+                                          padding: const EdgeInsets.all(10),
+                                          decoration: BoxDecoration(
+                                            color: (active ? accentColor : AppColors.outline).withValues(alpha: 0.12),
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                          child: Icon(
+                                            isAi ? Icons.auto_awesome : Icons.notifications_active_outlined,
+                                            color: active ? accentColor : AppColors.outline,
+                                            size: 20,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 16),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      serverId != null ? 'Server ID: $serverId' : 'Global Rule',
+                                                      style: GoogleFonts.inter(
+                                                        fontWeight: FontWeight.w600,
+                                                        fontSize: 14,
+                                                      ),
+                                                    ),
                                                   ),
+                                                  if (isAi)
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.purple.withValues(alpha: 0.12),
+                                                        borderRadius: BorderRadius.circular(6),
+                                                      ),
+                                                      child: Text(
+                                                        'AI',
+                                                        style: GoogleFonts.inter(
+                                                          color: Colors.purple.shade700,
+                                                          fontSize: 10,
+                                                          fontWeight: FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 8),
+                                              Text(
+                                                'Alert if $metricLabel is $opLabel ${displayVal.toStringAsFixed(1)} $unit',
+                                                style: GoogleFonts.inter(
+                                                  fontWeight: FontWeight.w500,
+                                                  fontSize: 13,
+                                                  color: AppColors.secondary,
                                                 ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Row(
+                                                children: [
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                                    decoration: BoxDecoration(
+                                                      color: active ? AppColors.success.withValues(alpha: 0.12) : AppColors.outline.withValues(alpha: 0.1),
+                                                      borderRadius: BorderRadius.circular(6),
+                                                    ),
+                                                    child: Text(
+                                                      active ? 'Active' : 'Paused',
+                                                      style: GoogleFonts.inter(
+                                                        color: active ? AppColors.success : AppColors.outline,
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ],
-                                          ],
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          'Alert if $metricLabel is $opLabel ${displayVal.toStringAsFixed(1)} $unit',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 15,
                                           ),
                                         ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          active ? 'Active & monitoring' : 'Rule paused',
-                                          style: TextStyle(
-                                            color: active ? Colors.green.shade700 : Colors.grey,
-                                            fontSize: 12,
-                                          ),
+                                        IconButton(
+                                          icon: const Icon(Icons.delete_outline, color: AppColors.error, size: 20),
+                                          tooltip: 'Delete rule',
+                                          onPressed: () => _deleteThreshold(t['id']),
+                                          padding: const EdgeInsets.all(8),
+                                          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                                         ),
                                       ],
                                     ),
                                   ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline, color: Colors.red),
-                                    tooltip: 'Delete rule',
-                                    onPressed: () => _deleteThreshold(t['id']),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           );
