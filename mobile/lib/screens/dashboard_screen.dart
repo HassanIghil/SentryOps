@@ -177,30 +177,37 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
-        boxShadow: ambientShadow,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.outline.withValues(alpha: 0.45)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.outline.withValues(alpha: 0.12),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+            spreadRadius: -3,
+          ),
+        ],
       ),
       child: Column(
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.08),
-              shape: BoxShape.circle,
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: color, size: 18),
+            child: Icon(icon, color: color, size: 20),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
             value,
-            style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700, color: color == AppColors.error && value != '0' ? color : AppColors.onSurface),
+            style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w700, color: color),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
             label,
-            style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.06),
+            style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.06),
           ),
         ],
       ),
@@ -218,92 +225,113 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
         ? '${s.lastSyncAt!.toLocal().year}-${s.lastSyncAt!.toLocal().month.toString().padLeft(2, '0')}-${s.lastSyncAt!.toLocal().day.toString().padLeft(2, '0')} ${s.lastSyncAt!.toLocal().hour.toString().padLeft(2, '0')}:${s.lastSyncAt!.toLocal().minute.toString().padLeft(2, '0')}'
         : 'never';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
-        boxShadow: ambientShadow,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => Navigator.pushNamed(context, '/server-detail', arguments: s),
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Status icon
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: stColor.withValues(alpha: 0.08),
-                    shape: BoxShape.circle,
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, 8 * (1 - value)),
+            child: child,
+          ),
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.outline.withValues(alpha: 0.35)),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.outline.withValues(alpha: 0.12),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+              spreadRadius: -2,
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => Navigator.pushNamed(context, '/server-detail', arguments: s),
+            borderRadius: BorderRadius.circular(20),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Status icon
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: stColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.dns_outlined, color: stColor, size: 22),
                   ),
-                  child: Icon(Icons.dns_outlined, color: stColor, size: 22),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.name,
-                        style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 15),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Host: ${s.hostname}',
-                        style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 12),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Last Sync: $formattedDate',
-                        style: GoogleFonts.inter(color: AppColors.outline, fontSize: 11),
-                      ),
-                      if (s.riskScore != null) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Icon(Icons.insights, size: 14, color: s.riskColor),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${s.riskScore!.toStringAsFixed(0)}% AI failure risk',
-                              style: GoogleFonts.inter(color: s.riskColor, fontSize: 12, fontWeight: FontWeight.w600),
-                            ),
-                          ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.name,
+                          style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 15),
                         ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Host: ${s.hostname}',
+                          style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 12),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Last Sync: $formattedDate',
+                          style: GoogleFonts.inter(color: AppColors.outline, fontSize: 11),
+                        ),
+                        if (s.riskScore != null) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Icon(Icons.insights, size: 14, color: s.riskColor),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Risk ${s.riskScore!.toStringAsFixed(0)}%',
+                                style: GoogleFonts.inter(color: s.riskColor, fontSize: 12, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: stColor,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          s.status.toUpperCase(),
+                          style: GoogleFonts.inter(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.06),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (s.diskTotalBytes != null && s.diskUsedBytes != null)
+                        Text(
+                          '${(s.diskUsedBytes! / 1e9).toStringAsFixed(0)}G/${(s.diskTotalBytes! / 1e9).toStringAsFixed(0)}G',
+                          style: GoogleFonts.inter(color: AppColors.outline, fontSize: 11, fontWeight: FontWeight.w500),
+                        ),
                     ],
                   ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: stColor,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        s.status.toUpperCase(),
-                        style: GoogleFonts.inter(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.06),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (s.diskTotalBytes != null && s.diskUsedBytes != null)
-                      Text(
-                        '${(s.diskUsedBytes! / 1e9).toStringAsFixed(0)}G / ${(s.diskTotalBytes! / 1e9).toStringAsFixed(0)}G',
-                        style: GoogleFonts.inter(color: AppColors.outline, fontSize: 11, fontWeight: FontWeight.w500),
-                      ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -317,9 +345,9 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
       return Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: AppColors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+        color: AppColors.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.outline.withValues(alpha: 0.2)),
         ),
         child: Center(
           child: Text('No volume data yet.', style: GoogleFonts.inter(color: AppColors.secondary)),
@@ -331,11 +359,17 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
       padding: const EdgeInsets.fromLTRB(12, 20, 20, 12),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
-        boxShadow: ambientShadow,
-      ),
-      child: SizedBox(
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.outline.withValues(alpha: 0.2)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primaryContainer.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+            spreadRadius: -2,
+          ),
+        ],
+      ),      child: SizedBox(
         height: 220,
         child: LineChart(
           LineChartData(

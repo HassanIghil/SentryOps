@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: "SF Mono", monospace; background: #f8fafc; color: #1e293b; font-size: 14px; }
+  </style>
+</head>
+<body class="p-8">
+  <nav class="flex items-center justify-between border-b border-slate-200 pb-4 mb-8">
+    <div class="font-bold">SENTRY_OPS // v2.4</div>
+    <div class="space-x-4 text-slate-500">
+      <span>DASHBOARD</span>
+      <span>THRESHOLDS</span>
+      <span>INSIGHTS</span>
+    </div>
+  </nav>
+  <main class="grid grid-cols-3 gap-6">
+    <div class="col-span-2 border border-slate-200 bg-white p-6 rounded-none">
+      <h3 class="text-xs font-bold uppercase mb-4">Anomalies Detected</h3>
+      <ul class="space-y-2">
+        <li class="flex justify-between border-b border-slate-100 pb-2"><span>Latency spike / server-01</span><span class="text-red-600">CRITICAL</span></li>
+        <li class="flex justify-between"><span>Memory leak / server-04</span><span class="text-orange-500">WARN</span></li>
+      </ul>
+    </div>
+    <div class="border border-slate-200 bg-white p-6 rounded-none">
+      <h3 class="text-xs font-bold uppercase mb-4">Quick Action</h3>
+      <button class="w-full bg-black text-white py-2 text-xs uppercase tracking-tight">Flush Cache</button>
+    </div>
+  </main>
+</body>
+</html>
