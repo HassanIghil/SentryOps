@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 
 // Mobile app auth
 Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/sync-logs', [SyncLogController::class, 'store']);
 
 // Protected API routes
 Route::middleware('auth:sanctum')->group(function () {

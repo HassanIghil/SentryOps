@@ -1,29 +1,48 @@
-import 'package:dio/dio.dart';
+﻿import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
   static const String _tokenKey = 'auth_token';
   static const String _baseUrlKey = 'base_url';
+  static const String _configuredBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+  );
 
   late final Dio _dio;
   late final Future<void> _sessionReady;
 
   ApiService() {
-    _dio = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 30),
-      headers: {'Accept': 'application/json'},
-    ));
+    _dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 30),
+        headers: {'Accept': 'application/json'},
+      ),
+    );
     _sessionReady = _restoreSession();
   }
 
-  String get defaultBaseUrl =>
-      kIsWeb ? 'http://127.0.0.1:8080' : 'http://10.0.2.2:8080';
+  String get defaultBaseUrl {
+    if (_configuredBaseUrl.trim().isNotEmpty) {
+      return _configuredBaseUrl.trim().replaceFirst(RegExp(r'/$'), '');
+    }
+    return kIsWeb ? 'http://127.0.0.1:8080' : 'http://192.168.31.157:8080';
+  }
 
   Future<String> get baseUrl async {
+    if (_configuredBaseUrl.trim().isNotEmpty) return defaultBaseUrl;
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_baseUrlKey) ?? defaultBaseUrl;
+    final saved = prefs.getString(_baseUrlKey);
+    if (saved == null || saved.trim().isEmpty) return defaultBaseUrl;
+
+    final parsed = Uri.tryParse(saved);
+    if (!kIsWeb &&
+        parsed != null &&
+        (parsed.host == 'localhost' || parsed.host == '127.0.0.1')) {
+      return defaultBaseUrl;
+    }
+    return saved.replaceFirst(RegExp(r'/$'), '');
   }
 
   Future<void> setBaseUrl(String url) async {
@@ -49,10 +68,10 @@ class ApiService {
   Future<bool> login(String email, String password) async {
     final url = await baseUrl;
     try {
-      final res = await _dio.post('$url/api/auth/login', data: {
-        'email': email,
-        'password': password,
-      });
+      final res = await _dio.post(
+        '$url/api/auth/login',
+        data: {'email': email, 'password': password},
+      );
       final token = res.data['token'] as String?;
       if (token != null) {
         _dio.options.headers['Authorization'] = 'Bearer $token';
@@ -82,7 +101,10 @@ class ApiService {
   Future<Map<String, dynamic>> getStats({int days = 7}) async {
     await _sessionReady;
     final url = await baseUrl;
-    final res = await _dio.get('$url/api/sync-logs/stats', queryParameters: {'days': days});
+    final res = await _dio.get(
+      '$url/api/sync-logs/stats',
+      queryParameters: {'days': days},
+    );
     return res.data as Map<String, dynamic>;
   }
 
@@ -128,7 +150,10 @@ class ApiService {
     await _sessionReady;
     final url = await _aiBaseUrl;
     try {
-      final res = await _dio.get('$url/insights/summary', queryParameters: {'days': days});
+      final res = await _dio.get(
+        '$url/insights/summary',
+        queryParameters: {'days': days},
+      );
       return res.data as Map<String, dynamic>;
     } on DioException {
       return {};

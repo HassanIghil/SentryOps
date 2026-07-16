@@ -1,0 +1,47 @@
+{
+  "rows": 231,
+  "train_rows": 184,
+  "test_rows": 47,
+  "train_end": "2026-07-15T14:37:59+00:00",
+  "test_start": "2026-07-15T14:37:59+00:00",
+  "roc_auc": 1.0,
+  "average_precision": 1.0,
+  "accuracy": 1.0,
+  "confusion_matrix": [
+    [
+      46,
+      0
+    ],
+    [
+      0,
+      1
+    ]
+  ],
+  "classification_report": {
+    "0": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 46.0
+    },
+    "1": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 1.0
+    },
+    "accuracy": 1.0,
+    "macro avg": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 47.0
+    },
+    "weighted avg": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 47.0
+    }
+  }
+}

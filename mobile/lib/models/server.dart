@@ -11,6 +11,10 @@ class Server {
   final DateTime? lastSyncAt;
   final double? riskScore;
   final String? riskLabel;
+  final int syncRunsCount;
+  final int successfulRunsCount;
+  final int failedRunsCount;
+  final double copiedBytes;
 
   Server({
     required this.id,
@@ -23,24 +27,45 @@ class Server {
     this.lastSyncAt,
     this.riskScore,
     this.riskLabel,
+    this.syncRunsCount = 0,
+    this.successfulRunsCount = 0,
+    this.failedRunsCount = 0,
+    this.copiedBytes = 0,
   });
+
+  static int _intValue(dynamic value, {int fallback = 0}) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? fallback;
+  }
+
+  static double _doubleValue(dynamic value, {double fallback = 0}) {
+    if (value is double) return value;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? fallback;
+  }
+
+  static DateTime? _dateValue(dynamic value) {
+    if (value == null) return null;
+    return DateTime.tryParse(value.toString());
+  }
 
   factory Server.fromJson(Map<String, dynamic> json) {
     return Server(
-      id: json['id'] as int,
-      name: json['name'] as String,
-      hostname: json['hostname'] as String,
-      ipAddress: json['ip_address'] as String?,
-      status: json['status'] as String? ?? 'healthy',
-      diskTotalBytes: json['disk_total_bytes'] as int?,
-      diskUsedBytes: json['disk_used_bytes'] as int?,
-      lastSyncAt: json['last_sync_at'] != null
-          ? DateTime.tryParse(json['last_sync_at'] as String)
-          : null,
-      riskScore: json['risk_score'] != null
-          ? (double.tryParse(json['risk_score'].toString()) ?? 0)
-          : null,
-      riskLabel: json['risk_label'] as String?,
+      id: _intValue(json['id']),
+      name: json['name']?.toString() ?? 'Server',
+      hostname: json['hostname']?.toString() ?? 'unknown-host',
+      ipAddress: json['ip_address']?.toString(),
+      status: json['status']?.toString() ?? 'active',
+      diskTotalBytes: json['disk_total_bytes'] == null ? null : _intValue(json['disk_total_bytes']),
+      diskUsedBytes: json['disk_used_bytes'] == null ? null : _intValue(json['disk_used_bytes']),
+      lastSyncAt: _dateValue(json['last_sync_at']),
+      riskScore: json['risk_score'] == null ? null : _doubleValue(json['risk_score']),
+      riskLabel: json['risk_label']?.toString(),
+      syncRunsCount: _intValue(json['sync_runs_count']),
+      successfulRunsCount: _intValue(json['successful_runs_count']),
+      failedRunsCount: _intValue(json['failed_runs_count']),
+      copiedBytes: _doubleValue(json['copied_bytes']),
     );
   }
 

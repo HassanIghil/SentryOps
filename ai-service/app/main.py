@@ -11,6 +11,7 @@ from app.anomaly import detect_anomalies
 from app.config import get_settings
 from app.db import fetch_daily_volumes, fetch_sync_logs
 from app.forecast import forecast_disk_usage, forecast_volume
+from app.predictor import predict_failure_risk
 from app.thresholds import suggest_thresholds
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -35,6 +36,19 @@ app.add_middleware(
 def health():
     return {"status": "ok", "service": "sentryops-ai"}
 
+
+@app.get("/insights/failure-risk")
+def failure_risk(
+    server_id: int | None = Query(default=None, description="Filter by server"),
+    days: int = Query(default=90, ge=1, le=365),
+):
+    """Score the latest run for each server using the trained failure model."""
+    try:
+        logs = fetch_sync_logs(server_id=server_id, days=days)
+    except Exception as exc:
+        logger.exception("DB error fetching logs for failure prediction")
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
+    return predict_failure_risk(logs)
 
 @app.get("/insights/anomalies")
 def anomalies(
@@ -102,6 +116,7 @@ def summary(
     volume_forecast = forecast_volume(daily)
     disk_usage_projection = forecast_disk_usage(daily)
     threshold_suggestions = suggest_thresholds(logs)
+    failure_risk = predict_failure_risk(logs)
     server_insights = _build_server_insights(anomalies, threshold_suggestions, volume_forecast, disk_usage_projection)
     summary_card = _build_summary_card(server_insights, logs, threshold_suggestions, daily)
 
@@ -114,6 +129,7 @@ def summary(
         "volume_forecast": volume_forecast,
         "disk_usage_projection": disk_usage_projection,
         "threshold_suggestions": threshold_suggestions,
+        "failure_risk": failure_risk,
     }
 
 

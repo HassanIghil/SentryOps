@@ -23,20 +23,29 @@ class SyncLog {
     this.endedAt,
   });
 
+  static int _intValue(dynamic value, {int fallback = 0}) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? fallback;
+  }
+
+  static DateTime? _dateValue(dynamic value) {
+    if (value == null) return null;
+    return DateTime.tryParse(value.toString());
+  }
+
   factory SyncLog.fromJson(Map<String, dynamic> json) {
     return SyncLog(
-      id: json['id'] as int,
-      serverId: json['server_id'] as int,
-      status: json['status'] as String? ?? 'success',
-      volumeCopiedBytes: json['volume_copied_bytes'] as int? ?? 0,
-      durationSeconds: json['duration_seconds'] as int? ?? 0,
-      bandwidthBps: json['bandwidth_bps'] as int? ?? 0,
-      filesTransferred: json['files_transferred'] as int? ?? 0,
-      errorMessage: json['error_message'] as String?,
-      startedAt: DateTime.tryParse(json['started_at'] as String? ?? '') ?? DateTime.now(),
-      endedAt: json['ended_at'] != null
-          ? DateTime.tryParse(json['ended_at'] as String)
-          : null,
+      id: _intValue(json['id']),
+      serverId: _intValue(json['server_id']),
+      status: json['status']?.toString() ?? 'success',
+      volumeCopiedBytes: _intValue(json['volume_copied_bytes']),
+      durationSeconds: _intValue(json['duration_seconds']),
+      bandwidthBps: _intValue(json['bandwidth_bps']),
+      filesTransferred: _intValue(json['files_transferred']),
+      errorMessage: json['error_message']?.toString(),
+      startedAt: _dateValue(json['started_at']) ?? DateTime.now(),
+      endedAt: _dateValue(json['ended_at']),
     );
   }
 }

@@ -259,6 +259,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                             const SizedBox(height: 8),
                             DropdownButtonFormField<String>(
                               value: _metric,
+                              isExpanded: true,
                               decoration: InputDecoration(
                                 prefixIcon: const Icon(Icons.speed),
                                 border: OutlineInputBorder(
@@ -287,6 +288,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                             const SizedBox(height: 8),
                             DropdownButtonFormField<String>(
                               value: _operator,
+                              isExpanded: true,
                               decoration: InputDecoration(
                                 prefixIcon: const Icon(Icons.compare_arrows),
                                 border: OutlineInputBorder(
