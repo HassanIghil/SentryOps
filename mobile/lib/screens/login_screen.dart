@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../services/api_service.dart';
@@ -36,7 +36,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       _error = null;
     });
     final api = context.read<ApiService>();
-    final ok = await api.login(_email.text, _password.text);
+    final ok = await api.login(_email.text.trim(), _password.text);
     if (!mounted) return;
     if (ok) {
       Navigator.pushReplacementNamed(context, '/dashboard');
@@ -300,3 +300,4 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     );
   }
 }
+

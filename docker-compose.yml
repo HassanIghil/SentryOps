@@ -1,4 +1,4 @@
-services:
+﻿services:
   mysql:
     image: mysql:8.4
     container_name: sentryops-mysql
@@ -19,7 +19,9 @@ services:
       retries: 10
 
   backend:
-    image: php:8.5-cli
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
     container_name: sentryops-backend
     restart: unless-stopped
     working_dir: /var/www/html
@@ -31,6 +33,7 @@ services:
       APP_ENV: local
       APP_KEY: ${APP_KEY:-}
       APP_DEBUG: "true"
+      SESSION_DRIVER: file
       APP_URL: http://localhost:8080
       DB_CONNECTION: mysql
       DB_HOST: mysql
@@ -60,7 +63,7 @@ services:
     environment:
       AI_SERVICE_HOST: 0.0.0.0
       AI_SERVICE_PORT: 8001
-      DB_CONNECTION: sqlite
+      DB_CONNECTION: mysql
       DB_HOST: mysql
       DB_PORT: 3306
       DB_NAME: ${DB_DATABASE:-sentryops}
@@ -69,11 +72,63 @@ services:
       ANOMALY_CONTAMINATION: "0.05"
       FORECAST_HORIZON_DAYS: "7"
       MIN_SAMPLES_FOR_INSIGHT: "14"
+      MODEL_PATH: /models/failure_logistic.joblib
     volumes:
       - ./backend:/backend
+      - ./artifacts:/models:ro
     ports:
       - "8001:8001"
 
+  sim-server-1:
+    image: python:3.12-slim
+    profiles: ["simulators"]
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      API_URL: http://backend:8080
+      INGEST_API_TOKEN: ${INGEST_API_TOKEN:-changeme-ingest-token}
+      SERVER_ID: "1"
+      INTERVAL_SECONDS: "30"
+      STATE_FILE: /state/server.json
+    volumes:
+      - ./scripts/simulated_server.py:/app/simulated_server.py:ro
+      - sim_server_1_state:/state
+    command: ["python", "/app/simulated_server.py"]
+
+  sim-server-2:
+    image: python:3.12-slim
+    profiles: ["simulators"]
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      API_URL: http://backend:8080
+      INGEST_API_TOKEN: ${INGEST_API_TOKEN:-changeme-ingest-token}
+      SERVER_ID: "2"
+      INTERVAL_SECONDS: "30"
+      STATE_FILE: /state/server.json
+    volumes:
+      - ./scripts/simulated_server.py:/app/simulated_server.py:ro
+      - sim_server_2_state:/state
+    command: ["python", "/app/simulated_server.py"]
+
+  sim-server-3:
+    image: python:3.12-slim
+    profiles: ["simulators"]
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      API_URL: http://backend:8080
+      INGEST_API_TOKEN: ${INGEST_API_TOKEN:-changeme-ingest-token}
+      SERVER_ID: "3"
+      INTERVAL_SECONDS: "30"
+      STATE_FILE: /state/server.json
+    volumes:
+      - ./scripts/simulated_server.py:/app/simulated_server.py:ro
+      - sim_server_3_state:/state
+    command: ["python", "/app/simulated_server.py"]
   phpmyadmin:
     image: phpmyadmin:latest
     container_name: sentryops-pma
@@ -91,3 +146,11 @@ services:
 volumes:
   mysql_data:
   backend_storage:
+  sim_server_1_state:
+  sim_server_2_state:
+  sim_server_3_state:
+
+
+
+
+

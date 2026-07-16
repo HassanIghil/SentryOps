@@ -18,6 +18,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
   List<Server> _servers = [];
   Map<String, dynamic> _stats = {};
   List<FlSpot> _volumePoints = [];
+  String _volumeCaption = '7 days, GB';
   bool _loading = true;
   String? _error;
   late final AnimationController _animController;
@@ -51,16 +52,29 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
       final serversJson = await api.getServers();
       final stats = await api.getStats(days: 7);
       final daily = (stats['daily'] as List?) ?? [];
+      final recentRuns = (stats['recent_runs'] as List?) ?? [];
       final points = <FlSpot>[];
-      for (var i = 0; i < daily.length; i++) {
-        final vol = double.tryParse(daily[i]['total_volume'].toString()) ?? 0;
-        points.add(FlSpot(i.toDouble(), vol / 1e9));
+      var caption = '7 days, GB';
+      if (daily.length >= 2) {
+        final orderedDaily = daily.reversed.toList();
+        for (var i = 0; i < orderedDaily.length; i++) {
+          final vol = _asDouble(orderedDaily[i]['total_volume']);
+          points.add(FlSpot(i.toDouble(), vol / 1e9));
+        }
+      } else {
+        final runs = recentRuns.take(30).toList();
+        caption = 'recent runs, GB';
+        for (var i = 0; i < runs.length; i++) {
+          final vol = _asDouble(runs[i]['volume_copied_bytes']);
+          points.add(FlSpot(i.toDouble(), vol / 1e9));
+        }
       }
       if (!mounted) return;
       setState(() {
         _servers = serversJson.map(Server.fromJson).toList();
         _stats = stats;
         _volumePoints = points;
+        _volumeCaption = caption;
         _loading = false;
       });
       _animController.forward(from: 0.0);
@@ -123,7 +137,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
             const SizedBox(height: 12),
             ..._servers.map(_serverTile),
             const SizedBox(height: 28),
-            _sectionTitle('Backup Volume History', trailing: '7 days, GB'),
+            _sectionTitle('Backup Volume History', trailing: _volumeCaption),
             const SizedBox(height: 16),
             _volumeChart(),
             const SizedBox(height: 20),
@@ -131,6 +145,19 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
         ),
       ),
     );
+  }
+
+
+  int _asInt(dynamic value, {int fallback = 0}) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? fallback;
+  }
+
+  double _asDouble(dynamic value, {double fallback = 0}) {
+    if (value is double) return value;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? fallback;
   }
 
   Widget _sectionTitle(String title, {String? trailing}) {
@@ -150,12 +177,12 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
     );
   }
 
-  // ── Summary stat cards row ──
+  // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Summary stat cards row ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
   Widget _summaryRow() {
     final totals = (_stats['totals'] as Map?) ?? {};
-    final runs = totals['total_runs'] ?? 0;
-    final failed = totals['failed_runs'] ?? 0;
-    final volBytes = totals['volume_bytes'] ?? 0;
+    final runs = _asInt(totals['total_runs']);
+    final failed = _asInt(totals['failed_runs']);
+    final volBytes = _asDouble(totals['volume_bytes']);
 
     return Row(
       children: [
@@ -214,7 +241,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
     );
   }
 
-  // ── Server tile ──
+  // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Server tile ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
   Widget _serverTile(Server s) {
     final Color stColor = s.isCritical
         ? AppColors.error
@@ -289,7 +316,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Last Sync: $formattedDate',
+                          'Last Sync: $formattedDate - ${s.syncRunsCount} runs, ${s.failedRunsCount} failed',
                           style: GoogleFonts.inter(color: AppColors.outline, fontSize: 11),
                         ),
                         if (s.riskScore != null) ...[
@@ -325,7 +352,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                       const SizedBox(height: 12),
                       if (s.diskTotalBytes != null && s.diskUsedBytes != null)
                         Text(
-                          '${(s.diskUsedBytes! / 1e9).toStringAsFixed(0)}G/${(s.diskTotalBytes! / 1e9).toStringAsFixed(0)}G',
+                          '${(s.diskUsedBytes! / 1e9).toStringAsFixed(0)}G/${(s.diskTotalBytes! / 1e9).toStringAsFixed(0)}G\n${(s.copiedBytes / 1e9).toStringAsFixed(0)}G copied',
                           style: GoogleFonts.inter(color: AppColors.outline, fontSize: 11, fontWeight: FontWeight.w500),
                         ),
                     ],
@@ -339,7 +366,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
     );
   }
 
-  // ── Volume chart (indigo gradient fill) ──
+  // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Volume chart (indigo gradient fill) ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
   Widget _volumeChart() {
     if (_volumePoints.isEmpty) {
       return Container(

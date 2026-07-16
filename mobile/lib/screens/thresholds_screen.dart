@@ -93,9 +93,16 @@ class _ThresholdsScreenState extends State<ThresholdsScreen> with SingleTickerPr
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
 
     return Scaffold(
-      
+      backgroundColor: AppColors.background,
+      appBar: canPop
+          ? AppBar(
+              title: const Text('Alert Thresholds'),
+              automaticallyImplyLeading: true,
+            )
+          : null,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(

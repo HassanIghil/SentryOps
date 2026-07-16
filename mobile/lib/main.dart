@@ -332,6 +332,7 @@ class _InsightsScreenState extends State<_InsightsScreen>
     final topActions = _mapList(data['top_actions']);
     final anomalies = _mapList(data['anomalies']);
     final suggestions = _mapList(data['threshold_suggestions']);
+    final failureRisk = _map(data['failure_risk']);
     final forecast = _mapList(data['volume_forecast']);
     final projections = _mapList(data['disk_usage_projection']);
     final topAction =
@@ -545,6 +546,30 @@ class _InsightsScreenState extends State<_InsightsScreen>
     await Navigator.pushNamed(context, '/thresholds/new', arguments: preset);
   }
 
+  Widget _modelStatusCard(Map<String, dynamic> failureRisk) {
+    final available = failureRisk['model_available'] == true;
+    final predictions = _mapList(failureRisk['predictions']);
+    final message = available
+        ? '${predictions.length} server predictions from logistic regression'
+        : 'Train and mount failure_logistic.joblib to enable predictions';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: available ? AppColors.successContainer : AppColors.surfaceVariant,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: available ? AppColors.success.withValues(alpha: .35) : AppColors.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Icon(available ? Icons.model_training : Icons.info_outline, color: available ? AppColors.success : AppColors.secondary),
+          const SizedBox(width: 10),
+          Expanded(child: Text(available ? 'Trained failure model active' : 'Statistical insights active', style: GoogleFonts.inter(fontWeight: FontWeight.w700))),
+          const SizedBox(width: 8),
+          Flexible(child: Text(message, textAlign: TextAlign.right, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.inter(fontSize: 11, color: AppColors.secondary))),
+        ],
+      ),
+    );
+  }
   Widget _heroBanner(Map<String, dynamic> summary, Map<String, dynamic> topAction) {
     final status = _text(summary['status'], fallback: 'watch');
     final headline = _text(
