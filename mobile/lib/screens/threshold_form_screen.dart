@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/alert_threshold.dart';
-import '../models/server.dart';
+import '../providers/servers_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 
@@ -47,8 +47,6 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
   late bool _isActive;
   int? _selectedServerId;
 
-  List<Server> _servers = [];
-  bool _loadingServers = true;
   bool _saving = false;
 
   static const _metrics = [
@@ -68,6 +66,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
 
   late final AnimationController _animController;
   late final Animation<double> _fadeAnimation;
+  bool _hasAnimated = false;
 
   @override
   void initState() {
@@ -91,7 +90,13 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
       curve: Curves.easeIn,
     );
 
-    _loadServers();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<ServersProvider>();
+      if (!provider.hasLoadedOnce) {
+        provider.loadData();
+      }
+    });
   }
 
   @override
@@ -101,22 +106,10 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
     super.dispose();
   }
 
-  Future<void> _loadServers() async {
-    try {
-      final api = context.read<ApiService>();
-      final list = await api.getServers();
-      setState(() {
-        _servers = list.map(Server.fromJson).toList();
-        _loadingServers = false;
-        if (_selectedServerId == null && _servers.isNotEmpty) {
-          _selectedServerId = _servers.first.id;
-        }
-      });
-      _animController.forward();
-    } catch (e) {
-      setState(() {
-        _loadingServers = false;
-      });
+  void _maybeForwardAnimation(bool hasData) {
+    if (!_hasAnimated && hasData) {
+      _hasAnimated = true;
+      _animController.forward(from: 0.0);
     }
   }
 
@@ -163,6 +156,22 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isEdit = widget.threshold != null;
+    final serversProvider = context.watch<ServersProvider>();
+    final servers = serversProvider.servers;
+    final loadingServers =
+        serversProvider.isLoading && !serversProvider.hasLoadedOnce;
+
+    _maybeForwardAnimation(!loadingServers && serversProvider.hasLoadedOnce);
+
+    if (_selectedServerId == null && servers.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() {
+            _selectedServerId = servers.first.id;
+          });
+        }
+      });
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -172,7 +181,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
         foregroundColor: AppColors.onSurface,
       ),
       backgroundColor: AppColors.background,
-      body: _loadingServers
+      body: loadingServers
           ? const Center(child: CircularProgressIndicator())
           : FadeTransition(
               opacity: _fadeAnimation,
@@ -236,7 +245,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                                   vertical: 12,
                                 ),
                               ),
-                              items: _servers.map((s) {
+                              items: servers.map((s) {
                                 return DropdownMenuItem<int>(
                                   value: s.id,
                                   child: Text(

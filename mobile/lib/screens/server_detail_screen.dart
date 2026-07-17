@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/server.dart';
 import '../models/sync_log.dart';
-import '../services/api_service.dart';
+import '../providers/server_logs_provider.dart';
 import '../theme/app_theme.dart';
 
 class ServerDetailScreen extends StatefulWidget {
@@ -15,12 +15,11 @@ class ServerDetailScreen extends StatefulWidget {
   State<ServerDetailScreen> createState() => _ServerDetailScreenState();
 }
 
-class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTickerProviderStateMixin {
-  List<SyncLog> _syncLogs = [];
-  bool _loading = true;
-  String? _error;
+class _ServerDetailScreenState extends State<ServerDetailScreen>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _animController;
   late final Animation<double> _fadeAnimation;
+  bool _hasAnimated = false;
 
   @override
   void initState() {
@@ -29,8 +28,14 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
       vsync: this,
       duration: const Duration(milliseconds: 500),
     );
-    _fadeAnimation = CurvedAnimation(parent: _animController, curve: Curves.easeIn);
-    _loadData();
+    _fadeAnimation =
+        CurvedAnimation(parent: _animController, curve: Curves.easeIn);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context
+          .read<ServerLogsProvider>()
+          .loadData(widget.server.id);
+    });
   }
 
   @override
@@ -39,29 +44,10 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final api = context.read<ApiService>();
-      final logsJson = await api.getServerSyncLogs(widget.server.id);
-      if (!mounted) return;
-      setState(() {
-        _syncLogs = logsJson.map((j) => SyncLog.fromJson(j)).toList();
-        _loading = false;
-      });
+  void _maybeForwardAnimation(bool hasData) {
+    if (!_hasAnimated && hasData) {
+      _hasAnimated = true;
       _animController.forward(from: 0.0);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString();
-          _loading = false;
-        });
-        _animController.forward(from: 0.0);
-      }
     }
   }
 
@@ -73,6 +59,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
         : s.isWarning
             ? Colors.orange.shade700
             : AppColors.success;
+    final serverId = s.id;
 
     return Scaffold(
       appBar: AppBar(
@@ -82,87 +69,112 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _loadData,
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: ListView(
-                  padding: const EdgeInsets.all(24),
-                  children: [
-                    // Server header
-                    _header(s, stColor),
-                    const SizedBox(height: 24),
+      body: Consumer<ServerLogsProvider>(
+        builder: (context, provider, _) {
+          final isLoading =
+              provider.isLoadingFor(serverId) &&
+              !provider.hasLoadedOnceFor(serverId);
+          final syncLogs = provider.logsFor(serverId);
+          final error = provider.errorFor(serverId);
 
-                    // Metrics grid
-                    _metricsGrid(s),
-                    const SizedBox(height: 24),
+          _maybeForwardAnimation(
+              !isLoading && provider.hasLoadedOnceFor(serverId));
 
-                    // Sync logs
-                    if (_error != null) ...[
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppColors.errorContainer.withValues(alpha: 0.3),
-                          border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.error_outline, color: AppColors.error, size: 20),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Could not load sync logs',
-                                    style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.error),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _error!,
-                                    style: GoogleFonts.inter(fontSize: 12, color: AppColors.secondary),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+          if (isLoading) {
+            return const Center(
+                child: CircularProgressIndicator());
+          }
+
+          return RefreshIndicator(
+            onRefresh: () => provider.loadData(serverId,
+                forceRefresh: true),
+            child: FadeTransition(
+              opacity: _fadeAnimation,
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  _header(s, stColor),
+                  const SizedBox(height: 24),
+                  _metricsGrid(s, syncLogs),
+                  const SizedBox(height: 24),
+                  if (error != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.errorContainer
+                            .withValues(alpha: 0.3),
+                        border: Border.all(
+                            color: AppColors.error
+                                .withValues(alpha: 0.3)),
                       ),
-                      const SizedBox(height: 24),
-                    ],
-
-                    // History chart
-                    if (_syncLogs.isNotEmpty) ...[
-                      _historyChart(),
-                      const SizedBox(height: 24),
-                    ],
-
-                    // Sync logs
-                    _syncLogsSection(),
-                    const SizedBox(height: 20),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.error_outline,
+                              color: AppColors.error,
+                              size: 20),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Could not load sync logs',
+                                  style: GoogleFonts.inter(
+                                      fontWeight:
+                                          FontWeight.w600,
+                                      fontSize: 14,
+                                      color:
+                                          AppColors.error),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  error,
+                                  style: GoogleFonts.inter(
+                                      fontSize: 12,
+                                      color: AppColors
+                                          .secondary),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
                   ],
-                ),
+                  if (syncLogs.isNotEmpty) ...[
+                    _historyChart(syncLogs),
+                    const SizedBox(height: 24),
+                  ],
+                  _syncLogsSection(syncLogs),
+                  const SizedBox(height: 20),
+                ],
               ),
             ),
+          );
+        },
+      ),
     );
   }
 
-  // Server name + status badge + IP
   Widget _header(Server s, Color stColor) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           s.name,
-          style: GoogleFonts.inter(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -0.02),
+          style: GoogleFonts.inter(
+              fontSize: 32,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.02),
         ),
         const SizedBox(height: 8),
         Row(
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: AppColors.secondaryContainer,
                 borderRadius: BorderRadius.circular(20),
@@ -180,8 +192,12 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    s.status[0].toUpperCase() + s.status.substring(1),
-                    style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary),
+                    s.status[0].toUpperCase() +
+                        s.status.substring(1),
+                    style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary),
                   ),
                 ],
               ),
@@ -189,7 +205,10 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
             const SizedBox(width: 12),
             Text(
               s.ipAddress ?? s.hostname,
-              style: GoogleFonts.inter(fontSize: 13, color: AppColors.secondary, letterSpacing: 0.5),
+              style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: AppColors.secondary,
+                  letterSpacing: 0.5),
             ),
           ],
         ),
@@ -197,24 +216,25 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
     );
   }
 
-  // Metrics grid
-  Widget _metricsGrid(Server s) {
+  Widget _metricsGrid(Server s, List<SyncLog> syncLogs) {
     double? diskRatio;
-    if (s.diskTotalBytes != null && s.diskUsedBytes != null && s.diskTotalBytes! > 0) {
+    if (s.diskTotalBytes != null &&
+        s.diskUsedBytes != null &&
+        s.diskTotalBytes! > 0) {
       diskRatio = s.diskUsedBytes! / s.diskTotalBytes!;
     }
 
     return Column(
       children: [
-        // Storage + AI Risk side-by-side
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Storage Card
             Expanded(child: _storageCard(s, diskRatio)),
             const SizedBox(width: 12),
-            // AI Risk or Stats Card
-            Expanded(child: s.riskScore != null ? _aiRiskCard(s) : _statsCard()),
+            Expanded(
+                child: s.riskScore != null
+                    ? _aiRiskCard(s)
+                    : _statsCard(syncLogs)),
           ],
         ),
       ],
@@ -222,16 +242,22 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
   }
 
   Widget _storageCard(Server s, double? diskRatio) {
-    final pct = diskRatio != null ? (diskRatio * 100).toStringAsFixed(0) : '--';
-    final used = s.diskUsedBytes != null ? '${(s.diskUsedBytes! / 1e9).toStringAsFixed(1)} GB' : '--';
-    final total = s.diskTotalBytes != null ? '${(s.diskTotalBytes! / 1e9).toStringAsFixed(1)} GB' : '--';
+    final pct =
+        diskRatio != null ? (diskRatio * 100).toStringAsFixed(0) : '--';
+    final used = s.diskUsedBytes != null
+        ? '${(s.diskUsedBytes! / 1e9).toStringAsFixed(1)} GB'
+        : '--';
+    final total = s.diskTotalBytes != null
+        ? '${(s.diskTotalBytes! / 1e9).toStringAsFixed(1)} GB'
+        : '--';
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.outline.withValues(alpha: 0.35)),
+        border: Border.all(
+            color: AppColors.outline.withValues(alpha: 0.35)),
         boxShadow: [
           BoxShadow(
             color: AppColors.outline.withValues(alpha: 0.12),
@@ -249,18 +275,26 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
             children: [
               Text(
                 'STORAGE',
-                style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.08, color: AppColors.secondary),
+                style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.08,
+                    color: AppColors.secondary),
               ),
-              const Icon(Icons.storage_outlined, size: 18, color: AppColors.secondary),
+              const Icon(Icons.storage_outlined,
+                  size: 18, color: AppColors.secondary),
             ],
           ),
           const SizedBox(height: 12),
           Text(
             '$pct%',
-            style: GoogleFonts.inter(fontSize: 32, fontWeight: FontWeight.w700),
+            style: GoogleFonts.inter(
+                fontSize: 32, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
-          Text('$used / $total', style: GoogleFonts.inter(fontSize: 12, color: AppColors.secondary)),
+          Text('$used / $total',
+              style: GoogleFonts.inter(
+                  fontSize: 12, color: AppColors.secondary)),
           const SizedBox(height: 14),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
@@ -306,7 +340,11 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
         children: [
           Text(
             'AI RISK',
-            style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.08, color: color),
+            style: GoogleFonts.inter(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.08,
+                color: color),
           ),
           const SizedBox(height: 12),
           Center(
@@ -319,12 +357,16 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
                   CircularProgressIndicator(
                     value: score / 100,
                     strokeWidth: 6,
-                    backgroundColor: AppColors.outlineVariant.withValues(alpha: 0.3),
+                    backgroundColor:
+                        AppColors.outlineVariant.withValues(alpha: 0.3),
                     valueColor: AlwaysStoppedAnimation<Color>(color),
                   ),
                   Text(
                     '${score.toStringAsFixed(0)}%',
-                    style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w700, color: color),
+                    style: GoogleFonts.inter(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: color),
                   ),
                 ],
               ),
@@ -335,7 +377,10 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
             child: Text(
               s.riskLabel ?? 'Failure Risk',
               textAlign: TextAlign.center,
-              style: GoogleFonts.inter(fontSize: 12, color: AppColors.secondary, fontWeight: FontWeight.w500),
+              style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: AppColors.secondary,
+                  fontWeight: FontWeight.w500),
             ),
           ),
         ],
@@ -343,16 +388,19 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
     );
   }
 
-  Widget _statsCard() {
-    final successCount = _syncLogs.where((l) => l.status == 'success').length;
-    final failCount = _syncLogs.where((l) => l.status != 'success').length;
+  Widget _statsCard(List<SyncLog> syncLogs) {
+    final successCount =
+        syncLogs.where((l) => l.status == 'success').length;
+    final failCount =
+        syncLogs.where((l) => l.status != 'success').length;
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.outline.withValues(alpha: 0.35)),
+        border: Border.all(
+            color: AppColors.outline.withValues(alpha: 0.35)),
         boxShadow: [
           BoxShadow(
             color: AppColors.outline.withValues(alpha: 0.12),
@@ -367,7 +415,11 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
         children: [
           Text(
             'SYNC STATS',
-            style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.08, color: AppColors.secondary),
+            style: GoogleFonts.inter(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.08,
+                color: AppColors.secondary),
           ),
           const SizedBox(height: 16),
           Row(
@@ -375,19 +427,41 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
               Expanded(
                 child: Column(
                   children: [
-                    Text('$successCount', style: GoogleFonts.inter(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.success)),
+                    Text('$successCount',
+                        style: GoogleFonts.inter(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.success)),
                     const SizedBox(height: 4),
-                    Text('Success', style: GoogleFonts.inter(fontSize: 12, color: AppColors.secondary, fontWeight: FontWeight.w500)),
+                    Text('Success',
+                        style: GoogleFonts.inter(
+                            fontSize: 12,
+                            color: AppColors.secondary,
+                            fontWeight: FontWeight.w500)),
                   ],
                 ),
               ),
-              Container(width: 1, height: 40, color: AppColors.outlineVariant.withValues(alpha: 0.2)),
+              Container(
+                  width: 1,
+                  height: 40,
+                  color: AppColors.outlineVariant
+                      .withValues(alpha: 0.2)),
               Expanded(
                 child: Column(
                   children: [
-                    Text('$failCount', style: GoogleFonts.inter(fontSize: 28, fontWeight: FontWeight.w700, color: failCount > 0 ? AppColors.error : AppColors.onSurface)),
+                    Text('$failCount',
+                        style: GoogleFonts.inter(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            color: failCount > 0
+                                ? AppColors.error
+                                : AppColors.onSurface)),
                     const SizedBox(height: 4),
-                    Text('Failed', style: GoogleFonts.inter(fontSize: 12, color: AppColors.secondary, fontWeight: FontWeight.w500)),
+                    Text('Failed',
+                        style: GoogleFonts.inter(
+                            fontSize: 12,
+                            color: AppColors.secondary,
+                            fontWeight: FontWeight.w500)),
                   ],
                 ),
               ),
@@ -398,11 +472,10 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
     );
   }
 
-  // History chart
-  Widget _historyChart() {
+  Widget _historyChart(List<SyncLog> syncLogs) {
     final points = <FlSpot>[];
-    for (var i = 0; i < _syncLogs.length && i < 14; i++) {
-      final vol = _syncLogs[i].volumeCopiedBytes / 1e9;
+    for (var i = 0; i < syncLogs.length && i < 14; i++) {
+      final vol = syncLogs[i].volumeCopiedBytes / 1e9;
       points.add(FlSpot(i.toDouble(), vol));
     }
     if (points.isEmpty) return const SizedBox.shrink();
@@ -413,7 +486,8 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.outline.withValues(alpha: 0.35)),
+        border: Border.all(
+            color: AppColors.outline.withValues(alpha: 0.35)),
         boxShadow: [
           BoxShadow(
             color: AppColors.outline.withValues(alpha: 0.12),
@@ -431,11 +505,17 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
             children: [
               Text(
                 '14-Day Volume History',
-                style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3),
+                style: GoogleFonts.inter(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.3),
               ),
               Text(
                 'GB',
-                style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.secondary),
+                style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.secondary),
               ),
             ],
           ),
@@ -450,16 +530,26 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
                   show: true,
                   drawVerticalLine: false,
                   getDrawingHorizontalLine: (val) => FlLine(
-                    color: AppColors.outlineVariant.withValues(alpha: 0.3),
+                    color: AppColors.outlineVariant
+                        .withValues(alpha: 0.3),
                     strokeWidth: 1,
                   ),
                 ),
                 titlesData: const FlTitlesData(
                   show: true,
-                  rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 32)),
+                  rightTitles: AxisTitles(
+                      sideTitles:
+                          SideTitles(showTitles: false)),
+                  topTitles: AxisTitles(
+                      sideTitles:
+                          SideTitles(showTitles: false)),
+                  bottomTitles: AxisTitles(
+                      sideTitles:
+                          SideTitles(showTitles: false)),
+                  leftTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: 32)),
                 ),
                 borderData: FlBorderData(show: false),
                 lineBarsData: [
@@ -475,8 +565,10 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          AppColors.primaryContainer.withValues(alpha: 0.2),
-                          AppColors.primaryContainer.withValues(alpha: 0.0),
+                          AppColors.primaryContainer
+                              .withValues(alpha: 0.2),
+                          AppColors.primaryContainer
+                              .withValues(alpha: 0.0),
                         ],
                       ),
                     ),
@@ -490,8 +582,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
     );
   }
 
-  // Sync logs
-  Widget _syncLogsSection() {
+  Widget _syncLogsSection(List<SyncLog> syncLogs) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -500,37 +591,54 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
           children: [
             Text(
               'Recent Sync Operations',
-              style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: -0.3),
+              style: GoogleFonts.inter(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.3),
             ),
             Text(
               'last 20',
-              style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 12, fontWeight: FontWeight.w600),
+              style: GoogleFonts.inter(
+                  color: AppColors.secondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        if (_syncLogs.isEmpty)
+        if (syncLogs.isEmpty)
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               color: AppColors.surfaceContainerLowest,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+              border: Border.all(
+                  color: Colors.black.withValues(alpha: 0.05)),
             ),
             child: Center(
-              child: Text('No sync logs available.', style: GoogleFonts.inter(color: AppColors.secondary)),
+              child: Text('No sync logs available.',
+                  style: GoogleFonts.inter(
+                      color: AppColors.secondary)),
             ),
           )
         else
-          ..._syncLogs.take(20).toList().asMap().entries.map((entry) => _syncLogTile(entry.value, entry.key)),
+          ...syncLogs
+              .take(20)
+              .toList()
+              .asMap()
+              .entries
+              .map((entry) =>
+                  _syncLogTile(entry.value, entry.key)),
       ],
     );
   }
 
   Widget _syncLogTile(SyncLog log, int index) {
     final isSuccess = log.status == 'success';
-    final Color iconColor = isSuccess ? AppColors.success : AppColors.error;
-    final formattedDate = log.startedAt.toLocal().toString().substring(0, 16);
+    final Color iconColor =
+        isSuccess ? AppColors.success : AppColors.error;
+    final formattedDate =
+        log.startedAt.toLocal().toString().substring(0, 16);
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
@@ -550,7 +658,8 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
         decoration: BoxDecoration(
           color: AppColors.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.outline.withValues(alpha: 0.25)),
+          border: Border.all(
+              color: AppColors.outline.withValues(alpha: 0.25)),
           boxShadow: [
             BoxShadow(
               color: iconColor.withValues(alpha: 0.08),
@@ -568,10 +677,17 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
                 ? () => showDialog(
                       context: context,
                       builder: (ctx) => AlertDialog(
-                        title: const Text('Error Details'),
-                        content: SingleChildScrollView(child: Text(log.errorMessage!)),
+                        title:
+                            const Text('Error Details'),
+                        content: SingleChildScrollView(
+                            child:
+                                Text(log.errorMessage!)),
                         actions: [
-                          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                          TextButton(
+                              onPressed: () =>
+                                  Navigator.pop(ctx),
+                              child:
+                                  const Text('Close')),
                         ],
                       ),
                     )
@@ -580,16 +696,19 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
               padding: const EdgeInsets.all(14),
               child: Row(
                 children: [
-                  // Icon container
                   Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: iconColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
+                      color: iconColor
+                          .withValues(alpha: 0.1),
+                      borderRadius:
+                          BorderRadius.circular(12),
                     ),
                     child: Icon(
-                      isSuccess ? Icons.check_circle : Icons.warning_rounded,
+                      isSuccess
+                          ? Icons.check_circle
+                          : Icons.warning_rounded,
                       color: iconColor,
                       size: 20,
                     ),
@@ -597,31 +716,44 @@ class _ServerDetailScreenState extends State<ServerDetailScreen> with SingleTick
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment:
+                          CrossAxisAlignment.start,
                       children: [
                         Text(
                           '${(log.volumeCopiedBytes / 1e9).toStringAsFixed(2)} GB transferred',
-                          style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
+                          style: GoogleFonts.inter(
+                              fontSize: 14,
+                              fontWeight:
+                                  FontWeight.w600),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           'Duration: ${log.durationSeconds}s - ${(log.bandwidthBps / 1e6).toStringAsFixed(1)} Mbps',
-                          style: GoogleFonts.inter(fontSize: 12, color: AppColors.secondary),
+                          style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color:
+                                  AppColors.secondary),
                         ),
                       ],
                     ),
                   ),
                   Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                    crossAxisAlignment:
+                        CrossAxisAlignment.end,
                     children: [
                       Text(
                         formattedDate.substring(5),
-                        style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.secondary),
+                        style: GoogleFonts.inter(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.secondary),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         '${log.durationSeconds}ms',
-                        style: GoogleFonts.inter(fontSize: 11, color: AppColors.outline),
+                        style: GoogleFonts.inter(
+                            fontSize: 11,
+                            color: AppColors.outline),
                       ),
                     ],
                   ),

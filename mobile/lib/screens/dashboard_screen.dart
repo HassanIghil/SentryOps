@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/server.dart';
-import '../services/api_service.dart';
+import '../providers/dashboard_provider.dart';
+import '../providers/servers_provider.dart';
 import '../theme/app_theme.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -14,15 +15,11 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProviderStateMixin {
-  List<Server> _servers = [];
-  Map<String, dynamic> _stats = {};
-  List<FlSpot> _volumePoints = [];
-  String _volumeCaption = '7 days, GB';
-  bool _loading = true;
-  String? _error;
+class _DashboardScreenState extends State<DashboardScreen>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _animController;
   late final Animation<double> _fadeAnimation;
+  bool _hasAnimated = false;
 
   @override
   void initState() {
@@ -31,8 +28,13 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
       vsync: this,
       duration: const Duration(milliseconds: 500),
     );
-    _fadeAnimation = CurvedAnimation(parent: _animController, curve: Curves.easeInOut);
-    _loadData();
+    _fadeAnimation =
+        CurvedAnimation(parent: _animController, curve: Curves.easeInOut);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<DashboardProvider>().loadData();
+      context.read<ServersProvider>().loadData();
+    });
   }
 
   @override
@@ -41,112 +43,120 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final api = context.read<ApiService>();
-      final serversJson = await api.getServers();
-      final stats = await api.getStats(days: 7);
-      final daily = (stats['daily'] as List?) ?? [];
-      final recentRuns = (stats['recent_runs'] as List?) ?? [];
-      final points = <FlSpot>[];
-      var caption = '7 days, GB';
-      if (daily.length >= 2) {
-        final orderedDaily = daily.reversed.toList();
-        for (var i = 0; i < orderedDaily.length; i++) {
-          final vol = _asDouble(orderedDaily[i]['total_volume']);
-          points.add(FlSpot(i.toDouble(), vol / 1e9));
-        }
-      } else {
-        final runs = recentRuns.take(30).toList();
-        caption = 'recent runs, GB';
-        for (var i = 0; i < runs.length; i++) {
-          final vol = _asDouble(runs[i]['volume_copied_bytes']);
-          points.add(FlSpot(i.toDouble(), vol / 1e9));
-        }
-      }
-      if (!mounted) return;
-      setState(() {
-        _servers = serversJson.map(Server.fromJson).toList();
-        _stats = stats;
-        _volumePoints = points;
-        _volumeCaption = caption;
-        _loading = false;
-      });
+  void _maybeForwardAnimation(bool hasData) {
+    if (!_hasAnimated && hasData) {
+      _hasAnimated = true;
       _animController.forward(from: 0.0);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString();
-          _loading = false;
-        });
-      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.error_outline, size: 56, color: AppColors.error),
-              const SizedBox(height: 16),
-              Text(
-                'Failed to sync dashboard',
-                style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 18),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(color: AppColors.secondary),
-              ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: _loadData,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    return Consumer<DashboardProvider>(
+      builder: (context, dashboard, _) {
+        return Consumer<ServersProvider>(
+          builder: (context, servers, _) {
+            final isLoading = (dashboard.isLoading &&
+                    !dashboard.hasLoadedOnce) ||
+                (servers.isLoading && !servers.hasLoadedOnce);
+            final hasError = dashboard.error != null ||
+                servers.error != null;
+            final hasData =
+                dashboard.hasLoadedOnce && servers.hasLoadedOnce;
 
-    return RefreshIndicator(
-      onRefresh: _loadData,
-      child: FadeTransition(
-        opacity: _fadeAnimation,
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            _summaryRow(),
-            const SizedBox(height: 28),
-            _sectionTitle('Supervised Servers', trailing: '${_servers.length} online'),
-            const SizedBox(height: 12),
-            ..._servers.map(_serverTile),
-            const SizedBox(height: 28),
-            _sectionTitle('Backup Volume History', trailing: _volumeCaption),
-            const SizedBox(height: 16),
-            _volumeChart(),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
+            _maybeForwardAnimation(hasData);
+
+            if (isLoading && !hasData) {
+              return const Center(
+                  child: CircularProgressIndicator());
+            }
+
+            if (hasError && !hasData) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.error_outline,
+                          size: 56, color: AppColors.error),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Failed to sync dashboard',
+                        style: GoogleFonts.inter(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 18),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        dashboard.error ?? servers.error ??
+                            'Unknown error',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.inter(
+                            color: AppColors.secondary),
+                      ),
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        onPressed: () async {
+                          if (!mounted) return;
+                          await context
+                              .read<DashboardProvider>()
+                              .loadData(forceRefresh: true);
+                          if (!mounted) return;
+                          await context
+                              .read<ServersProvider>()
+                              .loadData(forceRefresh: true);
+                        },
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            final stats = dashboard.stats;
+            final volumePoints = dashboard.volumePoints;
+            final volumeCaption = dashboard.volumeCaption;
+            final serverList = servers.servers;
+
+            return RefreshIndicator(
+              onRefresh: () async {
+                await context
+                    .read<DashboardProvider>()
+                    .loadData(forceRefresh: true);
+                await context
+                    .read<ServersProvider>()
+                    .loadData(forceRefresh: true);
+              },
+              child: FadeTransition(
+                opacity: _fadeAnimation,
+                child: ListView(
+                  padding: const EdgeInsets.all(24),
+                  children: [
+                    _summaryRow(stats),
+                    const SizedBox(height: 28),
+                    _sectionTitle('Supervised Servers',
+                        trailing:
+                            '${serverList.length} online'),
+                    const SizedBox(height: 12),
+                    ...serverList.map(_serverTile),
+                    const SizedBox(height: 28),
+                    _sectionTitle('Backup Volume History',
+                        trailing: volumeCaption),
+                    const SizedBox(height: 16),
+                    _volumeChart(volumePoints),
+                    const SizedBox(height: 20),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
-
 
   int _asInt(dynamic value, {int fallback = 0}) {
     if (value is int) return value;
@@ -166,46 +176,63 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
       children: [
         Text(
           title,
-          style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: -0.3),
+          style: GoogleFonts.inter(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.3),
         ),
         if (trailing != null)
           Text(
             trailing,
-            style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 12, fontWeight: FontWeight.w600),
+            style: GoogleFonts.inter(
+                color: AppColors.secondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600),
           ),
       ],
     );
   }
 
-  // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Summary stat cards row ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
-  Widget _summaryRow() {
-    final totals = (_stats['totals'] as Map?) ?? {};
+  Widget _summaryRow(Map<String, dynamic> stats) {
+    final totals = (stats['totals'] as Map?) ?? {};
     final runs = _asInt(totals['total_runs']);
     final failed = _asInt(totals['failed_runs']);
     final volBytes = _asDouble(totals['volume_bytes']);
 
     return Row(
       children: [
-        Expanded(child: _statCard('Sync Runs', '$runs', Icons.cached, AppColors.primary)),
+        Expanded(
+            child: _statCard('Sync Runs', '$runs', Icons.cached,
+                AppColors.primary)),
         const SizedBox(width: 12),
         Expanded(
             child: _statCard(
-                'Failed', '$failed', Icons.error_outline, failed > 0 ? AppColors.error : AppColors.secondary)),
+                'Failed',
+                '$failed',
+                Icons.error_outline,
+                failed > 0
+                    ? AppColors.error
+                    : AppColors.secondary)),
         const SizedBox(width: 12),
         Expanded(
             child: _statCard(
-                'Copied', '${(volBytes / 1e9).toStringAsFixed(1)}G', Icons.storage_outlined, AppColors.tertiary)),
+                'Copied',
+                '${(volBytes / 1e9).toStringAsFixed(1)}G',
+                Icons.storage_outlined,
+                AppColors.tertiary)),
       ],
     );
   }
 
-  Widget _statCard(String label, String value, IconData icon, Color color) {
+  Widget _statCard(
+      String label, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.outline.withValues(alpha: 0.45)),
+        border: Border.all(
+            color: AppColors.outline.withValues(alpha: 0.45)),
         boxShadow: [
           BoxShadow(
             color: AppColors.outline.withValues(alpha: 0.12),
@@ -229,19 +256,25 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
           const SizedBox(height: 12),
           Text(
             value,
-            style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w700, color: color),
+            style: GoogleFonts.inter(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: color),
           ),
           const SizedBox(height: 6),
           Text(
             label,
-            style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.06),
+            style: GoogleFonts.inter(
+                color: AppColors.secondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.06),
           ),
         ],
       ),
     );
   }
 
-  // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Server tile ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
   Widget _serverTile(Server s) {
     final Color stColor = s.isCritical
         ? AppColors.error
@@ -270,7 +303,9 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
         decoration: BoxDecoration(
           color: AppColors.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.outline.withValues(alpha: 0.35)),
+          border: Border.all(
+              color:
+                  AppColors.outline.withValues(alpha: 0.35)),
           boxShadow: [
             BoxShadow(
               color: AppColors.outline.withValues(alpha: 0.12),
@@ -283,14 +318,15 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: () => Navigator.pushNamed(context, '/server-detail', arguments: s),
+            onTap: () => Navigator.pushNamed(
+                context, '/server-detail',
+                arguments: s),
             borderRadius: BorderRadius.circular(20),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Status icon
                   Container(
                     width: 44,
                     height: 44,
@@ -298,36 +334,50 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                       color: stColor.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(Icons.dns_outlined, color: stColor, size: 22),
+                    child: Icon(Icons.dns_outlined,
+                        color: stColor, size: 22),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment:
+                          CrossAxisAlignment.start,
                       children: [
                         Text(
                           s.name,
-                          style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 15),
+                          style: GoogleFonts.inter(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           'Host: ${s.hostname}',
-                          style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 12),
+                          style: GoogleFonts.inter(
+                              color: AppColors.secondary,
+                              fontSize: 12),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'Last Sync: $formattedDate - ${s.syncRunsCount} runs, ${s.failedRunsCount} failed',
-                          style: GoogleFonts.inter(color: AppColors.outline, fontSize: 11),
+                          style: GoogleFonts.inter(
+                              color: AppColors.outline,
+                              fontSize: 11),
                         ),
                         if (s.riskScore != null) ...[
                           const SizedBox(height: 8),
                           Row(
                             children: [
-                              Icon(Icons.insights, size: 14, color: s.riskColor),
+                              Icon(Icons.insights,
+                                  size: 14,
+                                  color: s.riskColor),
                               const SizedBox(width: 4),
                               Text(
                                 'Risk ${s.riskScore!.toStringAsFixed(0)}%',
-                                style: GoogleFonts.inter(color: s.riskColor, fontSize: 12, fontWeight: FontWeight.w600),
+                                style: GoogleFonts.inter(
+                                    color: s.riskColor,
+                                    fontSize: 12,
+                                    fontWeight:
+                                        FontWeight.w600),
                               ),
                             ],
                           ),
@@ -339,21 +389,32 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding:
+                            const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
                           color: stColor,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius:
+                              BorderRadius.circular(10),
                         ),
                         child: Text(
                           s.status.toUpperCase(),
-                          style: GoogleFonts.inter(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.06),
+                          style: GoogleFonts.inter(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.06),
                         ),
                       ),
                       const SizedBox(height: 12),
-                      if (s.diskTotalBytes != null && s.diskUsedBytes != null)
+                      if (s.diskTotalBytes != null &&
+                          s.diskUsedBytes != null)
                         Text(
                           '${(s.diskUsedBytes! / 1e9).toStringAsFixed(0)}G/${(s.diskTotalBytes! / 1e9).toStringAsFixed(0)}G\n${(s.copiedBytes / 1e9).toStringAsFixed(0)}G copied',
-                          style: GoogleFonts.inter(color: AppColors.outline, fontSize: 11, fontWeight: FontWeight.w500),
+                          style: GoogleFonts.inter(
+                              color: AppColors.outline,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500),
                         ),
                     ],
                   ),
@@ -366,37 +427,44 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
     );
   }
 
-  // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Volume chart (indigo gradient fill) ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
-  Widget _volumeChart() {
-    if (_volumePoints.isEmpty) {
+  Widget _volumeChart(List<FlSpot> volumePoints) {
+    if (volumePoints.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLowest,
+          color: AppColors.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.outline.withValues(alpha: 0.2)),
+          border: Border.all(
+              color:
+                  AppColors.outline.withValues(alpha: 0.2)),
         ),
         child: Center(
-          child: Text('No volume data yet.', style: GoogleFonts.inter(color: AppColors.secondary)),
+          child: Text('No volume data yet.',
+              style:
+                  GoogleFonts.inter(color: AppColors.secondary)),
         ),
       );
     }
-    final maxY = _volumePoints.map((e) => e.y).fold(0.0, max);
+    final maxY = volumePoints.map((e) => e.y).fold(0.0, max);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 20, 20, 12),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.outline.withValues(alpha: 0.2)),
+        border: Border.all(
+            color:
+                AppColors.outline.withValues(alpha: 0.2)),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primaryContainer.withValues(alpha: 0.08),
+            color: AppColors.primaryContainer
+                .withValues(alpha: 0.08),
             blurRadius: 16,
             offset: const Offset(0, 4),
             spreadRadius: -2,
           ),
         ],
-      ),      child: SizedBox(
+      ),
+      child: SizedBox(
         height: 220,
         child: LineChart(
           LineChartData(
@@ -406,23 +474,31 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
               show: true,
               drawVerticalLine: false,
               getDrawingHorizontalLine: (val) => FlLine(
-                color: AppColors.outlineVariant.withValues(alpha: 0.4),
+                color: AppColors.outlineVariant
+                    .withValues(alpha: 0.4),
                 strokeWidth: 1,
               ),
             ),
             titlesData: FlTitlesData(
               show: true,
-              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              rightTitles: const AxisTitles(
+                  sideTitles:
+                      SideTitles(showTitles: false)),
+              topTitles: const AxisTitles(
+                  sideTitles:
+                      SideTitles(showTitles: false)),
               bottomTitles: AxisTitles(
                 sideTitles: SideTitles(
                   showTitles: true,
                   getTitlesWidget: (val, meta) {
                     return Padding(
-                      padding: const EdgeInsets.only(top: 8.0),
+                      padding:
+                          const EdgeInsets.only(top: 8.0),
                       child: Text(
                         'D${val.toInt() + 1}',
-                        style: GoogleFonts.inter(color: AppColors.outline, fontSize: 10),
+                        style: GoogleFonts.inter(
+                            color: AppColors.outline,
+                            fontSize: 10),
                       ),
                     );
                   },
@@ -435,7 +511,9 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                   getTitlesWidget: (val, meta) {
                     return Text(
                       '${val.toInt()}G',
-                      style: GoogleFonts.inter(color: AppColors.outline, fontSize: 10),
+                      style: GoogleFonts.inter(
+                          color: AppColors.outline,
+                          fontSize: 10),
                     );
                   },
                 ),
@@ -444,7 +522,7 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
             borderData: FlBorderData(show: false),
             lineBarsData: [
               LineChartBarData(
-                spots: _volumePoints,
+                spots: volumePoints,
                 isCurved: true,
                 color: AppColors.primaryContainer,
                 barWidth: 3,
@@ -455,8 +533,10 @@ class _DashboardScreenState extends State<DashboardScreen> with SingleTickerProv
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      AppColors.primaryContainer.withValues(alpha: 0.2),
-                      AppColors.primaryContainer.withValues(alpha: 0.0),
+                      AppColors.primaryContainer
+                          .withValues(alpha: 0.2),
+                      AppColors.primaryContainer
+                          .withValues(alpha: 0.0),
                     ],
                   ),
                 ),

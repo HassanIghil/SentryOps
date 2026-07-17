@@ -3,6 +3,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'models/alert_threshold.dart';
 import 'models/server.dart';
+import 'providers/dashboard_provider.dart';
+import 'providers/insights_provider.dart';
+import 'providers/server_logs_provider.dart';
+import 'providers/servers_provider.dart';
+import 'providers/thresholds_provider.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/notifications_screen.dart';
@@ -22,6 +27,23 @@ void main() async {
       providers: [
         ChangeNotifierProvider(create: (_) => AppState()),
         Provider<ApiService>(create: (_) => ApiService()),
+        // Per-domain data providers. Created once here so their state
+        // survives across screen navigations (kept cached in memory).
+        ChangeNotifierProvider(
+          create: (ctx) => ServersProvider(ctx.read<ApiService>()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => DashboardProvider(ctx.read<ApiService>()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => ThresholdsProvider(ctx.read<ApiService>()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => InsightsProvider(ctx.read<ApiService>()),
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => ServerLogsProvider(ctx.read<ApiService>()),
+        ),
       ],
       child: const SentryOpsApp(),
     ),
@@ -230,11 +252,9 @@ class _InsightsScreen extends StatefulWidget {
 
 class _InsightsScreenState extends State<_InsightsScreen>
     with SingleTickerProviderStateMixin {
-  Map<String, dynamic>? _data;
-  bool _loading = true;
-  String? _error;
   late final AnimationController _animController;
   late final Animation<double> _fadeAnimation;
+  bool _hasAnimated = false;
 
   @override
   void initState() {
@@ -247,7 +267,10 @@ class _InsightsScreenState extends State<_InsightsScreen>
       parent: _animController,
       curve: Curves.easeInOut,
     );
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<InsightsProvider>().loadData();
+    });
   }
 
   @override
@@ -256,83 +279,71 @@ class _InsightsScreenState extends State<_InsightsScreen>
     super.dispose();
   }
 
-  Future<void> _load() async {
-    if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-
-    try {
-      final api = context.read<ApiService>();
-      final data = await api.getAiSummary();
-      if (!mounted) return;
-      setState(() {
-        _data = data;
-        _loading = false;
-      });
+  void _maybeForwardAnimation(bool hasData) {
+    if (!_hasAnimated && hasData) {
+      _hasAnimated = true;
       _animController.forward(from: 0.0);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    return Consumer<InsightsProvider>(
+      builder: (context, provider, _) {
+        final data = provider.data;
+        final isLoading = provider.isLoading;
+        final error = provider.error;
 
-    if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.cloud_off_outlined,
-                size: 64,
-                color: AppColors.secondary.withValues(alpha: 0.5),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'AI Service Offline',
-                style: GoogleFonts.inter(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.onSurface,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(color: AppColors.secondary),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: _load,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Try Again'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+        _maybeForwardAnimation(data.isNotEmpty);
 
-    final data = _data ?? <String, dynamic>{};
+        if (isLoading && data.isEmpty) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (error != null && data.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.cloud_off_outlined,
+                    size: 64,
+                    color: AppColors.secondary.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'AI Service Offline',
+                    style: GoogleFonts.inter(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    error,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(color: AppColors.secondary),
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: () =>
+                        provider.loadData(forceRefresh: true),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Try Again'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
     final summary = _map(data['summary']);
     final priorityServers = _mapList(data['priority_servers']);
     final topActions = _mapList(data['top_actions']);
     final anomalies = _mapList(data['anomalies']);
     final suggestions = _mapList(data['threshold_suggestions']);
-    final failureRisk = _map(data['failure_risk']);
     final forecast = _mapList(data['volume_forecast']);
     final projections = _mapList(data['disk_usage_projection']);
     final topAction =
@@ -453,6 +464,13 @@ class _InsightsScreenState extends State<_InsightsScreen>
         ),
       ),
     );
+    },
+  );
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    await context.read<InsightsProvider>().loadData(forceRefresh: true);
   }
 
   Map<String, dynamic> _map(dynamic value) {

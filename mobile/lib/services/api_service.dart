@@ -28,7 +28,7 @@ class ApiService {
       return _configuredBaseUrl.trim().replaceFirst(RegExp(r'/$'), '');
     }
     return kIsWeb ? 'http://127.0.0.1:8080' : 'http://192.168.31.157:8080';
-  }
+    }
 
   Future<String> get baseUrl async {
     if (_configuredBaseUrl.trim().isNotEmpty) return defaultBaseUrl;
