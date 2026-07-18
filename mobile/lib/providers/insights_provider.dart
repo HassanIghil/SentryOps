@@ -42,4 +42,57 @@ class InsightsProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<void> applyRecommendation(
+    String id,
+    Map<String, dynamic> recommendation,
+  ) async {
+    final ok = await _api.applyRecommendation(id);
+    if (ok) {
+      _markActionStatus(id, 'applied');
+      notifyListeners();
+    }
+  }
+
+  Future<void> ignoreRecommendation(String id) async {
+    final ok = await _api.ignoreRecommendation(id);
+    if (ok) {
+      _markActionStatus(id, 'ignored');
+      notifyListeners();
+    }
+  }
+
+  Future<void> rateRecommendation(
+    String id, {
+    int? rating,
+    bool? wasHelpful,
+    String? comment,
+  }) async {
+    await _api.rateRecommendation(
+      id,
+      rating: rating,
+      wasHelpful: wasHelpful,
+      comment: comment,
+    );
+  }
+
+  void _markActionStatus(String id, String status) {
+    final priorityServers = _data['priority_servers'];
+    if (priorityServers is List) {
+      for (var i = 0; i < priorityServers.length; i++) {
+        final server = priorityServers[i];
+        if (server is Map) {
+          final actions = server['recommended_actions'];
+          if (actions is List) {
+            for (var j = 0; j < actions.length; j++) {
+              final action = actions[j];
+              if (action is Map && action['id']?.toString() == id) {
+                actions[j] = {...action, 'status': status};
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 }

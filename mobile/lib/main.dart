@@ -256,6 +256,20 @@ class _InsightsScreenState extends State<_InsightsScreen>
   late final Animation<double> _fadeAnimation;
   bool _hasAnimated = false;
 
+  final Set<String> _appliedIds = {};
+  final Set<String> _ignoredIds = {};
+  final Set<String> _loadingIds = {};
+  final Set<String> _ratedIds = {};
+
+  String _recommendationId(Map<String, dynamic> item) {
+    final id = item['id'];
+    if (id != null) return id.toString();
+    if (item['recommendation_id'] != null) {
+      return item['recommendation_id'].toString();
+    }
+    return '${item['hostname']}_${item['metric']}';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -346,6 +360,8 @@ class _InsightsScreenState extends State<_InsightsScreen>
     final suggestions = _mapList(data['threshold_suggestions']);
     final forecast = _mapList(data['volume_forecast']);
     final projections = _mapList(data['disk_usage_projection']);
+    final predictiveAlerts = _mapList(data['predictive_alerts']);
+    final peerWarnings = _mapList(data['peer_warnings']);
     final topAction =
         topActions.isNotEmpty
             ? _map(topActions.first['action'])
@@ -387,6 +403,18 @@ class _InsightsScreenState extends State<_InsightsScreen>
                 _heroBanner(summary, topAction),
                 const SizedBox(height: 16),
                 _actionBar(topAction),
+                if (predictiveAlerts.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  ...predictiveAlerts.map(
+                    (a) => _predictiveAlertCard(a),
+                  ),
+                ],
+                if (peerWarnings.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  ...peerWarnings.map(
+                    (w) => _peerWarningCard(w),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 _sectionHeader(
                   'Priority servers',
@@ -564,6 +592,401 @@ class _InsightsScreenState extends State<_InsightsScreen>
     await Navigator.pushNamed(context, '/thresholds/new', arguments: preset);
   }
 
+  Widget _confidenceBadge(double confidence) {
+    Color badgeColor;
+    IconData badgeIcon;
+    String badgeLabel;
+    if (confidence >= 0.8) {
+      badgeColor = AppColors.success;
+      badgeIcon = Icons.check_circle;
+      badgeLabel = 'High confidence';
+    } else if (confidence >= 0.5) {
+      badgeColor = Colors.amber.shade700;
+      badgeIcon = Icons.warning_amber_rounded;
+      badgeLabel = 'Medium confidence';
+    } else {
+      badgeColor = AppColors.error;
+      badgeIcon = Icons.circle;
+      badgeLabel = 'Low confidence';
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: badgeColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: badgeColor.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(badgeIcon, size: 11, color: badgeColor),
+          const SizedBox(width: 4),
+          Text(
+            '${(confidence * 100).toInt()}% $badgeLabel',
+            style: GoogleFonts.inter(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: badgeColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _predictiveAlertCard(Map<String, dynamic> alert) {
+    final severity = _text(alert['severity'], fallback: 'medium');
+    final isHigh = severity == 'high' || severity == 'critical';
+    final bgColor = isHigh ? AppColors.errorContainer : Colors.orange.shade50;
+    final fgColor = isHigh ? AppColors.error : Colors.orange.shade700;
+    final icon = isHigh ? Icons.warning_amber_rounded : Icons.access_time;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: fgColor.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: fgColor, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${isHigh ? 'High' : 'Medium'} risk alert',
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: fgColor,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _text(alert['predicted_timeframe']),
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: fgColor.withValues(alpha: 0.8),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _text(alert['reason']),
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    color: AppColors.secondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _peerWarningCard(Map<String, dynamic> warning) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.primaryContainer.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline,
+            color: AppColors.primary,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _text(warning['hostname']),
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _text(warning['issue']),
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    color: AppColors.secondary,
+                  ),
+                ),
+                if (warning['recommendation'] != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _text(warning['recommendation']),
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _starRating(Map<String, dynamic> suggestion) {
+    final recId = _recommendationId(suggestion);
+    final alreadyRated = _ratedIds.contains(recId);
+    int currentRating = alreadyRated ? _int(suggestion['_localRating']) : 0;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          alreadyRated ? 'Rated' : 'Rate:',
+          style: GoogleFonts.inter(
+            fontSize: 11,
+            color: AppColors.outline,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(width: 6),
+        ...List.generate(5, (i) {
+          final starIdx = i + 1;
+          return GestureDetector(
+            onTap: alreadyRated
+                ? null
+                : () async {
+                    setState(() {
+                      suggestion['_localRating'] = starIdx;
+                      _ratedIds.add(recId);
+                    });
+                    final provider = context.read<InsightsProvider>();
+                    await provider.rateRecommendation(
+                      recId,
+                      rating: starIdx,
+                      wasHelpful: starIdx >= 4,
+                    );
+                  },
+            child: Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: Icon(
+                starIdx <= currentRating
+                    ? Icons.star
+                    : Icons.star_outline,
+                size: 18,
+                color: starIdx <= currentRating
+                    ? Colors.amber
+                    : AppColors.outline,
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Future<void> _suppressAnomaly(Map<String, dynamic> anomaly) async {
+    final reasonController = TextEditingController();
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 24,
+            right: 24,
+            top: 24,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Suppress anomaly',
+                style: GoogleFonts.inter(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Mark this anomaly as normal behavior to prevent future alerts.',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: AppColors.secondary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: reasonController,
+                decoration: const InputDecoration(
+                  labelText: 'Reason',
+                  hintText: 'This is normal because...',
+                ),
+                maxLines: 3,
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Submit'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (result == true && mounted) {
+      final reason = reasonController.text.trim();
+      if (reason.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please provide a reason')),
+        );
+        return;
+      }
+      final api = context.read<ApiService>();
+      final metric = _text(anomaly['metric'], fallback: 'volume_copied_bytes');
+      final fval = _double(anomaly['feature_value']);
+      final ok = await api.whitelistAnomaly(
+        _int(anomaly['server_id']),
+        metric,
+        'eq',
+        fval,
+        reason,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ok ? 'Anomaly suppressed' : 'Failed to suppress',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _actionButtons(Map<String, dynamic> action) {
+    final recId = _recommendationId(action);
+    final isApplied = _appliedIds.contains(recId);
+    final isIgnored = _ignoredIds.contains(recId);
+    final isLoading = _loadingIds.contains(recId);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          if (isApplied)
+            _pill('Applied', Icons.check_circle, AppColors.success)
+          else if (isIgnored)
+            _pill('Ignored', Icons.cancel_outlined, AppColors.error)
+          else ...[
+            SizedBox(
+              height: 32,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  backgroundColor: AppColors.success.withValues(alpha: 0.12),
+                  foregroundColor: AppColors.success,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                onPressed: isLoading
+                    ? null
+                    : () async {
+                        setState(() => _loadingIds.add(recId));
+                        await context
+                            .read<InsightsProvider>()
+                            .applyRecommendation(recId, action);
+                        if (mounted) {
+                          setState(() {
+                            _loadingIds.remove(recId);
+                            _appliedIds.add(recId);
+                          });
+                        }
+                      },
+                icon: isLoading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.check, size: 14),
+                label: Text(
+                  isLoading ? '' : 'Apply',
+                  style: GoogleFonts.inter(fontSize: 12),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 32,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  foregroundColor: AppColors.error,
+                  side: BorderSide(color: AppColors.error.withValues(alpha: 0.3)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                onPressed: isLoading
+                    ? null
+                    : () async {
+                        setState(() => _loadingIds.add(recId));
+                        await context
+                            .read<InsightsProvider>()
+                            .ignoreRecommendation(recId);
+                        if (mounted) {
+                          setState(() {
+                            _loadingIds.remove(recId);
+                            _ignoredIds.add(recId);
+                          });
+                        }
+                      },
+                icon: isLoading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.close, size: 14),
+                label: Text(
+                  isLoading ? '' : 'Ignore',
+                  style: GoogleFonts.inter(fontSize: 12),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _modelStatusCard(Map<String, dynamic> failureRisk) {
     final available = failureRisk['model_available'] == true;
     final predictions = _mapList(failureRisk['predictions']);
@@ -678,6 +1101,41 @@ class _InsightsScreenState extends State<_InsightsScreen>
               Expanded(child: _miniStat('Confidence', '${_int(summary['confidence'], fallback: 0)}%')),
             ],
           ),
+          if (summary['recommendation_count'] != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.tertiaryContainer.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.tertiary.withValues(alpha: 0.2),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.auto_awesome,
+                    size: 16,
+                    color: AppColors.tertiary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${_int(summary['recommendation_count'])} recommendations available',
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.tertiary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           Container(
             width: double.infinity,
@@ -1055,6 +1513,10 @@ class _InsightsScreenState extends State<_InsightsScreen>
                     ),
                   ],
                 ),
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  ...actions.map((a) => _actionButtons(a)),
+                ],
               ],
             ),
           ),
@@ -1167,6 +1629,8 @@ class _InsightsScreenState extends State<_InsightsScreen>
                       child: const Text('Apply rule'),
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  _starRating(suggestion),
                 ],
               ),
             ),
@@ -1177,6 +1641,12 @@ class _InsightsScreenState extends State<_InsightsScreen>
   }
 
   Widget _anomalyCard(Map<String, dynamic> anomaly) {
+    final confidence = anomaly['confidence'];
+    final confidenceValue =
+        confidence is double
+            ? confidence
+            : double.tryParse(confidence?.toString() ?? '');
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -1236,11 +1706,24 @@ class _InsightsScreenState extends State<_InsightsScreen>
                               color: AppColors.outline,
                             ),
                           ),
+                          if (confidenceValue != null) ...[
+                            const SizedBox(height: 8),
+                            _confidenceBadge(confidenceValue),
+                          ],
                         ],
                       ),
                     ),
                   ],
                 ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                icon: const Icon(Icons.not_interested, size: 18),
+                tooltip: 'Suppress',
+                color: AppColors.secondary,
+                onPressed: () => _suppressAnomaly(anomaly),
               ),
             ),
           ],

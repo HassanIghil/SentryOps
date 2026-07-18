@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AiRecommendationController;
 use App\Http\Controllers\AlertThresholdController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ServerController;
@@ -22,4 +23,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('alert-thresholds', AlertThresholdController::class);
 
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    Route::prefix('ai')->group(function () {
+        Route::get('recommendations', [AiRecommendationController::class, 'index']);
+        Route::post('recommendations/{id}/apply', [AiRecommendationController::class, 'apply']);
+        Route::post('recommendations/{id}/ignore', [AiRecommendationController::class, 'ignore']);
+        Route::post('recommendations/{id}/feedback', [AiRecommendationController::class, 'feedback']);
+        Route::get('performance', [AiRecommendationController::class, 'performance']);
+        Route::post('whitelist', [AiRecommendationController::class, 'whitelist']);
+        Route::delete('whitelist/{id}', [AiRecommendationController::class, 'removeWhitelist']);
+    });
 });

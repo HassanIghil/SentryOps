@@ -170,4 +170,110 @@ class ApiService {
       return {};
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // AI recommendation actions – call Laravel backend, NOT ai-service
+  // ---------------------------------------------------------------------------
+
+  Future<bool> applyRecommendation(String recommendationId) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      await _dio.post('$url/api/ai/recommendations/$recommendationId/apply');
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
+
+  Future<bool> ignoreRecommendation(String recommendationId) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      await _dio.post('$url/api/ai/recommendations/$recommendationId/ignore');
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
+
+  Future<bool> rateRecommendation(
+    String recommendationId, {
+    int? rating,
+    bool? wasHelpful,
+    String? comment,
+  }) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      final data = <String, dynamic>{};
+      if (rating != null) data['rating'] = rating;
+      if (wasHelpful != null) data['was_helpful'] = wasHelpful;
+      if (comment != null) data['comment'] = comment;
+      await _dio.post(
+        '$url/api/ai/recommendations/$recommendationId/feedback',
+        data: data,
+      );
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getRecommendations({
+    int? serverId,
+    String? status,
+  }) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      final params = <String, dynamic>{};
+      if (serverId != null) params['server_id'] = serverId;
+      if (status != null) params['status'] = status;
+      final res = await _dio.get(
+        '$url/api/ai/recommendations',
+        queryParameters: params,
+      );
+      return _listFromResponse(res.data);
+    } on DioException {
+      return [];
+    }
+  }
+
+  Future<Map<String, dynamic>> getAiPerformance() async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      final res = await _dio.get('$url/api/ai/performance');
+      return res.data as Map<String, dynamic>;
+    } on DioException {
+      return {};
+    }
+  }
+
+  Future<bool> whitelistAnomaly(
+    int serverId,
+    String metric,
+    String operator,
+    double value,
+    String reason,
+  ) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      await _dio.post(
+        '$url/api/ai/whitelist',
+        data: {
+          'server_id': serverId,
+          'metric': metric,
+          'operator': operator,
+          'value': value,
+          'reason': reason,
+        },
+      );
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
 }
