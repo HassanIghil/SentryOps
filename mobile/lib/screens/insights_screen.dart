@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/server.dart';
 import '../providers/insights_provider.dart';
+import '../providers/servers_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 
@@ -19,6 +20,9 @@ class _InsightsScreenState extends State<InsightsScreen>
   late final AnimationController _controller;
   late final Animation<double> _fade;
   final Set<String> _busy = <String>{};
+  final Set<String> _appliedServerKeys = <String>{};
+  final Set<String> _suppressedServerKeys = <String>{};
+  final Set<String> _suppressedAnomalyKeys = <String>{};
   final Set<int> _expandedAnomalies = <int>{};
 
   @override
@@ -187,6 +191,9 @@ class _InsightsScreenState extends State<InsightsScreen>
                   )
                 else
                   ...anomalies
+                      .where((a) =>
+                          !_suppressedAnomalyKeys
+                              .contains('${a['server_id']}_${a['metric']}'))
                       .take(4)
                       .toList()
                       .asMap()
@@ -501,36 +508,41 @@ class _InsightsScreenState extends State<InsightsScreen>
             ),
           ],
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                onPressed:
-                    _busy.contains(key) ? null : () => _createAlert(server),
-                icon:
-                    _busy.contains(key)
-                        ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                        : const Icon(Icons.add_alert, size: 16),
-                label: const Text('Apply Alert'),
-              ),
-              OutlinedButton(
-                onPressed: () => _showSuppressSheet(server),
-                child: const Text('Suppress'),
-              ),
-              TextButton(
-                onPressed: () => _openDetails(server),
-                child: const Text('Details'),
-              ),
-            ],
-          ),
+          if (_appliedServerKeys.contains(key))
+            _badge('Applied', AppColors.success)
+          else if (_suppressedServerKeys.contains(key))
+            _badge('Suppressed', AppColors.error)
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed:
+                      _busy.contains(key) ? null : () => _createAlert(server),
+                  icon:
+                      _busy.contains(key)
+                          ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                          : const Icon(Icons.add_alert, size: 16),
+                  label: const Text('Apply Alert'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _showSuppressSheet(server),
+                  child: const Text('Suppress'),
+                ),
+                TextButton(
+                  onPressed: () => _openDetails(server),
+                  child: const Text('Details'),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -898,10 +910,21 @@ class _InsightsScreenState extends State<InsightsScreen>
     }
     setState(() => _busy.add(key));
     try {
-      await context.read<ApiService>().applyRecommendation(
+      final api = context.read<ApiService>();
+      await api.applyRecommendation(
         _string(suggestion['recommendation_id'], 'server-$id'),
       );
-      if (mounted) _snack('Alert rule created successfully.');
+      await api.createThreshold({
+        'server_id': id,
+        'metric': suggestion['metric'],
+        'operator': suggestion['operator'],
+        'value': suggestion['value'],
+        'title': 'AI: ${suggestion['metric']} ${suggestion['operator']} ${suggestion['value']}',
+      });
+      if (mounted) {
+        setState(() => _appliedServerKeys.add(key));
+        _snack('Alert rule created successfully.');
+      }
     } catch (error) {
       if (mounted) _snack('Could not create alert: $error');
     } finally {
@@ -920,16 +943,21 @@ class _InsightsScreenState extends State<InsightsScreen>
     },
   );
 
-  void _openDetails(Map<String, dynamic> item) => Navigator.pushNamed(
-    context,
-    '/server-detail',
-    arguments: Server(
-      id: _int(item['server_id']),
-      name: _string(item['hostname']),
-      hostname: _string(item['hostname']),
-      status: _string(item['latest_status'], 'active'),
-    ),
-  );
+  void _openDetails(Map<String, dynamic> item) {
+    final id = _int(item['server_id']);
+    final cached = context.read<ServersProvider>().findById(id);
+    Navigator.pushNamed(
+      context,
+      '/server-detail',
+      arguments: cached ??
+          Server(
+            id: id,
+            name: _string(item['hostname']),
+            hostname: _string(item['hostname']),
+            status: _string(item['latest_status'], 'active'),
+          ),
+    );
+  }
 
   Future<void> _showSuppressSheet(Map<String, dynamic> item) async {
     final controller = TextEditingController();
@@ -977,6 +1005,10 @@ class _InsightsScreenState extends State<InsightsScreen>
     );
     controller.dispose();
     if (reason != null && reason.isNotEmpty && mounted) {
+      setState(() {
+        final key = '${item['server_id']}_${item['metric']}';
+        _busy.add(key);
+      });
       try {
         await context.read<ApiService>().whitelistAnomaly(
           _int(item['server_id']),
@@ -985,9 +1017,22 @@ class _InsightsScreenState extends State<InsightsScreen>
           0.0,
           reason,
         );
-        if (mounted) _snack('Signal suppressed successfully.');
+        if (mounted) {
+          setState(() {
+            final key = '${item['server_id']}_${item['metric']}';
+            _suppressedServerKeys.add('server-${item['server_id']}');
+            _suppressedAnomalyKeys.add(key);
+          });
+          _snack('Signal suppressed successfully.');
+        }
       } catch (error) {
         if (mounted) _snack('Could not suppress signal: $error');
+      } finally {
+        if (mounted) {
+          setState(() {
+            _busy.remove('${item['server_id']}_${item['metric']}');
+          });
+        }
       }
     }
   }
