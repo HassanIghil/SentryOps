@@ -14,6 +14,7 @@ Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 Route::post('/auth/two-factor-challenge', [AuthController::class, 'twoFactorChallenge']);
 Route::post('/auth/two-factor-recovery', [AuthController::class, 'twoFactorRecovery']);
 Route::post('/auth/resend-verification', [AuthController::class, 'resendVerification']);
+Route::post('/auth/verify-email', [AuthController::class, 'verifyEmail']);
 Route::post('/sync-logs', [SyncLogController::class, 'store']);
 
 // Protected API routes

@@ -16,6 +16,7 @@ import 'screens/server_detail_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/threshold_form_screen.dart';
 import 'screens/thresholds_screen.dart';
+import 'screens/verify_email_screen.dart';
 import 'services/api_service.dart';
 import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
@@ -151,11 +152,14 @@ class _ShellState extends State<Shell> {
     if (email == null) return;
     setState(() => _verifyingBusy = true);
     await context.read<ApiService>().resendVerification(email);
-    if (mounted) {
-      setState(() => _verifyingBusy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Verification email sent.')),
-      );
+    if (!mounted) return;
+    setState(() => _verifyingBusy = false);
+    final verified = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => VerifyEmailScreen(email: email)),
+    );
+    if (verified == true && mounted) {
+      _loadUser();
     }
   }
 

@@ -90,8 +90,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 const SizedBox(height: 8),
                 Text(
                   _sent
-                      ? 'A password reset link has been sent to your email. Enter the reset code below to continue.'
-                      : 'Enter your email address and we\'ll send you a reset link.',
+                      ? 'A 6-digit code has been sent to your email. Enter it below to continue.'
+                      : 'Enter your email address and we\'ll send you a reset code.',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.inter(fontSize: 14, color: AppColors.secondary, height: 1.4),
                 ),
@@ -117,17 +117,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       onPressed: _loading ? null : _send,
                       child: _loading
                           ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Text('Send Reset Link'),
+                          : const Text('Send Reset Code'),
                     ),
                   ),
                 ] else ...[
                   TextField(
                     controller: _code,
-                    keyboardType: TextInputType.text,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 8),
                     decoration: const InputDecoration(
                       labelText: 'Reset Code',
-                      hintText: 'Paste the code from your email',
+                      hintText: '000000',
                       prefixIcon: Icon(Icons.vpn_key_outlined),
+                      counterText: '',
                     ),
                     onSubmitted: (_) => _continue(),
                   ),

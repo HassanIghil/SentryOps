@@ -28,10 +28,12 @@ class CustomResetPassword extends Notification
 
         return (new MailMessage)
             ->subject('Reset Your SentryOps Password')
-            ->view('emails.reset-password', [
-                'token' => $this->token,
-                'expires' => $expires,
-                'user' => $notifiable,
-            ]);
+            ->greeting('Hello!')
+            ->line('You are receiving this email because we received a password reset request for your account.')
+            ->line('Your password reset code is:')
+            ->line('**' . $this->token . '**')
+            ->line('This code will expire in ' . $expires . ' minutes.')
+            ->action('Open SentryOps', url('/reset-password'))
+            ->line('If you did not request a password reset, no further action is required.');
     }
 }

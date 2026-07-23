@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\PartialAuthToken;
 use App\Models\User;
+use App\Notifications\CustomResetPassword;
+use App\Notifications\CustomVerifyEmail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -145,19 +147,21 @@ class AuthController extends Controller
             'email' => ['required', 'email', 'exists:users,email'],
         ]);
 
-        $user = User::where('email', $data['email'])->first();
-        $token = Password::broker()->createToken($user);
+        $email = $data['email'];
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
-        try {
-            $user->sendPasswordResetNotification($token);
-        } catch (\Throwable $e) {
-            // Mail not configured — fallback to log
-        }
+        DB::table('password_reset_tokens')->updateOrInsert(
+            ['email' => $email],
+            ['token' => $code, 'created_at' => now()]
+        );
 
-        $response = ['message' => 'Password reset link sent to your email.'];
+        $user = User::where('email', $email)->first();
+        $user->notify(new CustomResetPassword($code));
+
+        $response = ['message' => 'Password reset code sent to your email.'];
 
         if (app()->environment('local')) {
-            $response['reset_token'] = $token;
+            $response['reset_token'] = $code;
         }
 
         return response()->json($response);
@@ -167,25 +171,36 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'email' => ['required', 'email', 'exists:users,email'],
-            'token' => ['required', 'string'],
+            'token' => ['required', 'string', 'size:6'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $status = Password::broker()->reset(
-            $data,
-            function (User $user, string $password) {
-                $user->password = $password;
-                $user->save();
-            }
-        );
+        $record = DB::table('password_reset_tokens')
+            ->where('email', $data['email'])
+            ->where('token', $data['token'])
+            ->first();
 
-        if ($status === Password::PASSWORD_RESET) {
-            return response()->json(['message' => 'Password reset successfully.']);
+        if (! $record) {
+            throw ValidationException::withMessages([
+                'token' => ['Invalid reset code.'],
+            ]);
         }
 
-        throw ValidationException::withMessages([
-            'email' => ['Invalid or expired reset token.'],
-        ]);
+        $expires = config('auth.passwords.users.expire', 60);
+        if (now()->diffInMinutes($record->created_at) > $expires) {
+            DB::table('password_reset_tokens')->where('email', $data['email'])->delete();
+            throw ValidationException::withMessages([
+                'token' => ['Reset code has expired.'],
+            ]);
+        }
+
+        $user = User::where('email', $data['email'])->first();
+        $user->password = $data['password'];
+        $user->save();
+
+        DB::table('password_reset_tokens')->where('email', $data['email'])->delete();
+
+        return response()->json(['message' => 'Password reset successfully.']);
     }
 
     public function resendVerification(Request $request): JsonResponse
@@ -200,9 +215,53 @@ class AuthController extends Controller
             return response()->json(['message' => 'Email already verified.']);
         }
 
-        $user->sendEmailVerificationNotification();
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $user->verification_code = $code;
+        $user->verification_code_expires_at = now()->addMinutes(30);
+        $user->save();
+
+        $user->notify(new CustomVerifyEmail($code));
 
         return response()->json(['message' => 'Verification email sent.']);
+    }
+
+    public function verifyEmail(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'exists:users,email'],
+            'code' => ['required', 'string', 'size:6'],
+        ]);
+
+        $user = User::where('email', $data['email'])->first();
+
+        if ($user->hasVerifiedEmail()) {
+            return response()->json(['message' => 'Email already verified.']);
+        }
+
+        if (! $user->verification_code || ! $user->verification_code_expires_at) {
+            throw ValidationException::withMessages([
+                'code' => ['No verification code requested.'],
+            ]);
+        }
+
+        if (now()->isAfter($user->verification_code_expires_at)) {
+            throw ValidationException::withMessages([
+                'code' => ['Verification code has expired. Request a new one.'],
+            ]);
+        }
+
+        if ($user->verification_code !== $data['code']) {
+            throw ValidationException::withMessages([
+                'code' => ['Invalid verification code.'],
+            ]);
+        }
+
+        $user->email_verified_at = now();
+        $user->verification_code = null;
+        $user->verification_code_expires_at = null;
+        $user->save();
+
+        return response()->json(['message' => 'Email verified successfully.']);
     }
 
     public function user(Request $request): JsonResponse

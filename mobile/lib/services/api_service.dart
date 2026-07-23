@@ -226,6 +226,16 @@ class ApiService {
     }
   }
 
+  Future<String?> verifyEmail(String email, String code) async {
+    final url = await baseUrl;
+    try {
+      await _dio.post('$url/api/auth/verify-email', data: {'email': email, 'code': code});
+      return null;
+    } on DioException catch (e) {
+      return e.response?.data?['message'] ?? 'Verification failed.';
+    }
+  }
+
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
