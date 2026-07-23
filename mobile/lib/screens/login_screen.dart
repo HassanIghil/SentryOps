@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import 'forgot_password_screen.dart';
+import 'two_factor_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -12,7 +14,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStateMixin {
-  final _email = TextEditingController(text: 'admin@gmsoft.local');
+  final _email = TextEditingController(text: 'hassanighil4@gmail.com');
   final _password = TextEditingController();
   bool _loading = false;
   String? _error;
@@ -36,13 +38,32 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       _error = null;
     });
     final api = context.read<ApiService>();
-    final ok = await api.login(_email.text.trim(), _password.text);
+    final result = await api.login(_email.text.trim(), _password.text);
     if (!mounted) return;
-    if (ok) {
+    if (result.success && result.requiresTwoFactor) {
+      final partialToken = result.partialToken;
+      if (partialToken == null) {
+        setState(() { _error = 'Authentication error. Try again.'; _loading = false; });
+        return;
+      }
+      final loggedIn = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TwoFactorScreen(partialToken: partialToken),
+        ),
+      );
+      if (loggedIn == true && mounted) {
+        Navigator.pushReplacementNamed(context, '/dashboard');
+      } else if (mounted) {
+        setState(() => _loading = false);
+      }
+      return;
+    }
+    if (result.success) {
       Navigator.pushReplacementNamed(context, '/dashboard');
     } else {
       setState(() {
-        _error = 'Invalid email or password';
+        _error = result.error ?? 'Invalid email or password';
         _loading = false;
       });
     }
@@ -72,7 +93,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         ),
         child: Stack(
           children: [
-            // Decorative glows
             Positioned(
               top: -80,
               right: -80,
@@ -137,7 +157,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // Logo with enhanced glow
                           TweenAnimationBuilder<double>(
                             tween: Tween(begin: 0.0, end: 1.0),
                             duration: const Duration(milliseconds: 600),
@@ -192,7 +211,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                           ),
                           const SizedBox(height: 32),
 
-                          // Email Field
                           TextField(
                             controller: _email,
                             keyboardType: TextInputType.emailAddress,
@@ -215,7 +233,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                           ),
                           const SizedBox(height: 16),
 
-                          // Password Field
                           TextField(
                             controller: _password,
                             obscureText: true,
@@ -238,8 +255,26 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                             onSubmitted: (_) => _loading ? null : _login(),
                           ),
 
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
+                              ),
+                              child: Text(
+                                'Forgot Password?',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+
                           if (_error != null) ...[
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 8),
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
@@ -262,9 +297,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                             ),
                           ],
 
-                          const SizedBox(height: 32),
+                          const SizedBox(height: 24),
 
-                          // Sign In Button
                           SizedBox(
                             width: double.infinity,
                             height: 52,
@@ -300,4 +334,3 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     );
   }
 }
-

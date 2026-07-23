@@ -2,6 +2,24 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class LoginResult {
+  final bool success;
+  final String? token;
+  final bool requiresTwoFactor;
+  final String? partialToken;
+  final Map<String, dynamic>? user;
+  final String? error;
+
+  LoginResult({
+    required this.success,
+    this.token,
+    this.requiresTwoFactor = false,
+    this.partialToken,
+    this.user,
+    this.error,
+  });
+}
+
 class ApiService {
   static const String _tokenKey = 'auth_token';
   static const String _baseUrlKey = 'base_url';
@@ -50,6 +68,8 @@ class ApiService {
     await prefs.setString(_baseUrlKey, url);
   }
 
+  bool get hasToken => _dio.options.headers.containsKey('Authorization');
+
   Future<void> _restoreSession() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString(_tokenKey);
@@ -65,21 +85,142 @@ class ApiService {
     return List<Map<String, dynamic>>.from(body as List);
   }
 
-  Future<bool> login(String email, String password) async {
+  Future<LoginResult> login(String email, String password) async {
     final url = await baseUrl;
     try {
       final res = await _dio.post(
         '$url/api/auth/login',
         data: {'email': email, 'password': password},
       );
-      final token = res.data['token'] as String?;
+      final data = res.data as Map<String, dynamic>;
+
+      if (data['requires_two_factor'] == true) {
+        return LoginResult(
+          success: true,
+          requiresTwoFactor: true,
+          partialToken: data['partial_token'] as String?,
+        );
+      }
+
+      final token = data['token'] as String?;
       if (token != null) {
         _dio.options.headers['Authorization'] = 'Bearer $token';
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_tokenKey, token);
-        return true;
+        return LoginResult(
+          success: true,
+          token: token,
+          user: data['user'] as Map<String, dynamic>?,
+        );
       }
-      return false;
+      return LoginResult(success: false, error: 'Invalid credentials.');
+    } on DioException catch (e) {
+      final message = e.response?.data?['message'] ?? 'Invalid email or password.';
+      return LoginResult(success: false, error: message);
+    }
+  }
+
+  Future<LoginResult> twoFactorChallenge(String partialToken, String code) async {
+    final url = await baseUrl;
+    try {
+      final res = await _dio.post(
+        '$url/api/auth/two-factor-challenge',
+        data: {'partial_token': partialToken, 'code': code},
+      );
+      final data = res.data as Map<String, dynamic>;
+      final token = data['token'] as String?;
+      if (token != null) {
+        _dio.options.headers['Authorization'] = 'Bearer $token';
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_tokenKey, token);
+        return LoginResult(
+          success: true,
+          token: token,
+          user: data['user'] as Map<String, dynamic>?,
+        );
+      }
+      return LoginResult(success: false, error: 'Invalid code.');
+    } on DioException catch (e) {
+      final message = e.response?.data?['message'] ?? 'Invalid code.';
+      return LoginResult(success: false, error: message);
+    }
+  }
+
+  Future<LoginResult> twoFactorRecovery(String partialToken, String recoveryCode) async {
+    final url = await baseUrl;
+    try {
+      final res = await _dio.post(
+        '$url/api/auth/two-factor-recovery',
+        data: {'partial_token': partialToken, 'recovery_code': recoveryCode},
+      );
+      final data = res.data as Map<String, dynamic>;
+      final token = data['token'] as String?;
+      if (token != null) {
+        _dio.options.headers['Authorization'] = 'Bearer $token';
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_tokenKey, token);
+        return LoginResult(
+          success: true,
+          token: token,
+          user: data['user'] as Map<String, dynamic>?,
+        );
+      }
+      return LoginResult(success: false, error: 'Invalid recovery code.');
+    } on DioException catch (e) {
+      final message = e.response?.data?['errors']?['recovery_code']?[0] ?? 'Invalid recovery code.';
+      return LoginResult(success: false, error: message);
+    }
+  }
+
+  Future<Map<String, dynamic>?> getUser() async {
+    if (!hasToken) return null;
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      final res = await _dio.get('$url/api/auth/user');
+      return res.data['user'] as Map<String, dynamic>?;
+    } on DioException {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>> forgotPassword(String email) async {
+    final url = await baseUrl;
+    try {
+      final res = await _dio.post(
+        '$url/api/auth/forgot-password',
+        data: {'email': email},
+      );
+      return res.data as Map<String, dynamic>;
+    } on DioException {
+      return {'message': 'Failed to send reset email.'};
+    }
+  }
+
+  Future<String?> resetPassword(String email, String token, String password) async {
+    final url = await baseUrl;
+    try {
+      await _dio.post(
+        '$url/api/auth/reset-password',
+        data: {
+          'email': email,
+          'token': token,
+          'password': password,
+          'password_confirmation': password,
+        },
+      );
+      return null;
+    } on DioException catch (e) {
+      final message = e.response?.data?['message'] ?? 'Reset failed.';
+      return message;
+    }
+  }
+
+  Future<bool> resendVerification(String email) async {
+    final url = await baseUrl;
+    try {
+      await _dio.post('$url/api/auth/resend-verification', data: {'email': email});
+      return true;
     } on DioException {
       return false;
     }

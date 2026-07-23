@@ -132,10 +132,38 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
+  Map<String, dynamic>? _user;
+  bool _verifyingBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUser();
+  }
+
+  Future<void> _loadUser() async {
+    final user = await context.read<ApiService>().getUser();
+    if (mounted) setState(() => _user = user);
+  }
+
+  Future<void> _resendVerification() async {
+    final email = _user?['email'] as String?;
+    if (email == null) return;
+    setState(() => _verifyingBusy = true);
+    await context.read<ApiService>().resendVerification(email);
+    if (mounted) {
+      setState(() => _verifyingBusy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Verification email sent.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<AppState>(
       builder: (context, state, _) {
+        final emailVerified = _user?['email_verified_at'] != null;
         return Scaffold(
           // Clean frosted-glass top bar
           appBar: AppBar(
@@ -183,20 +211,53 @@ class _ShellState extends State<Shell> {
               const SizedBox(width: 4),
             ],
           ),
-          body: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            transitionBuilder: (child, animation) {
-              return FadeTransition(opacity: animation, child: child);
-            },
-            child: IndexedStack(
-              key: ValueKey<int>(state.selectedTab),
-              index: state.selectedTab,
-              children: const [
-                DashboardScreen(),
-                ThresholdsScreen(),
-                InsightsScreen(),
-              ],
-            ),
+          body: Column(
+            children: [
+              if (!emailVerified && _user != null)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  color: Colors.orange.shade50,
+                  child: Row(
+                    children: [
+                      Icon(Icons.warning_amber_rounded, size: 18, color: Colors.orange.shade700),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Email not verified',
+                          style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.orange.shade800),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 32,
+                        child: TextButton(
+                          onPressed: _verifyingBusy ? null : _resendVerification,
+                          child: _verifyingBusy
+                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                              : Text('Verify', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  transitionBuilder: (child, animation) {
+                    return FadeTransition(opacity: animation, child: child);
+                  },
+                  child: IndexedStack(
+                    key: ValueKey<int>(state.selectedTab),
+                    index: state.selectedTab,
+                    children: const [
+                      DashboardScreen(),
+                      ThresholdsScreen(),
+                      InsightsScreen(),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: state.selectedTab,
