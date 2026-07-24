@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import '../main.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import 'verify_email_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -29,6 +29,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadUser() async {
     final user = await context.read<ApiService>().getUser();
     if (mounted) setState(() { _user = user; _loadingUser = false; });
+  }
+
+  Future<void> _verifyEmail() async {
+    final email = _user?['email'] as String?;
+    if (email == null) return;
+    final api = context.read<ApiService>();
+    await api.resendVerification(email);
+    if (!mounted) return;
+    final verified = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => VerifyEmailScreen(email: email)),
+    );
+    if (verified == true && mounted) {
+      _loadUser();
+    }
   }
 
   @override
@@ -82,16 +97,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Text(name, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 15)),
                       const SizedBox(height: 4),
                       Text(email, style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 13)),
-                      if (emailVerified) ...[
-                        const SizedBox(height: 4),
+                      const SizedBox(height: 6),
+                      if (emailVerified)
                         Row(
                           children: [
                             Icon(Icons.check_circle, size: 14, color: AppColors.success),
                             const SizedBox(width: 4),
                             Text('Verified', style: GoogleFonts.inter(fontSize: 12, color: AppColors.success)),
                           ],
+                        )
+                      else
+                        Row(
+                          children: [
+                            Icon(Icons.warning_amber_rounded, size: 14, color: Colors.orange.shade700),
+                            const SizedBox(width: 4),
+                            Text('Not verified', style: GoogleFonts.inter(fontSize: 12, color: Colors.orange.shade700)),
+                          ],
                         ),
-                      ],
                     ],
                   ),
                 ),
@@ -100,9 +122,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 32),
 
-          Text('GENERAL', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.08, color: AppColors.primary)),
+          if (!emailVerified && _user != null) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: _verifyEmail,
+                icon: const Icon(Icons.mark_email_unread_outlined, size: 18),
+                label: const Text('Verify Email Address'),
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 28),
+
+          Text('PREFERENCES', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.08, color: AppColors.primary)),
           const SizedBox(height: 12),
 
           Container(
@@ -126,7 +162,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 Divider(height: 1, color: Colors.black.withValues(alpha: 0.05)),
                 ListTile(
-                  title: Text('Console Language', style: GoogleFonts.inter(fontWeight: FontWeight.w500, fontSize: 15)),
+                  title: Text('Language', style: GoogleFonts.inter(fontWeight: FontWeight.w500, fontSize: 15)),
                   subtitle: Text(_selectedLanguage, style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 13)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   trailing: DropdownButton<String>(
@@ -141,8 +177,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
-          const SizedBox(height: 32),
-          Text('COPILOT', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.08, color: AppColors.primary)),
+          const SizedBox(height: 28),
+
+          Text('ACCOUNT', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.08, color: AppColors.primary)),
           const SizedBox(height: 12),
 
           Container(
@@ -154,23 +191,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 BoxShadow(color: AppColors.outline.withValues(alpha: 0.08), blurRadius: 8, offset: const Offset(0, 2), spreadRadius: -1),
               ],
             ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () {
-                  final appState = context.read<AppState>();
-                  appState.selectedTab = 2;
-                  Navigator.of(context).pop();
-                },
-                child: ListTile(
-                  title: Text('AI Copilot Suite', style: GoogleFonts.inter(color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 15)),
-                  subtitle: Text('Predictive logs analysis & forecasts', style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 13)),
-                  leading: const Icon(Icons.auto_awesome, color: AppColors.primary, size: 24),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  trailing: const Icon(Icons.arrow_forward_outlined, color: AppColors.primary, size: 20),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.lock_outline, color: AppColors.secondary, size: 22),
+                  title: Text('Change Password', style: GoogleFonts.inter(fontWeight: FontWeight.w500, fontSize: 15)),
+                  subtitle: Text('Update your account password', style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 13)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  trailing: const Icon(Icons.chevron_right, color: AppColors.secondary, size: 22),
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Use Forgot Password on the login screen.')),
+                    );
+                  },
                 ),
-              ),
+              ],
             ),
           ),
 
