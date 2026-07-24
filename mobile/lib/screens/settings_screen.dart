@@ -209,6 +209,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
+          const SizedBox(height: 28),
+
+          Text('COPILOT', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.08, color: AppColors.primary)),
+          const SizedBox(height: 12),
+
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.outline.withValues(alpha: 0.35)),
+              boxShadow: [
+                BoxShadow(color: AppColors.outline.withValues(alpha: 0.08), blurRadius: 8, offset: const Offset(0, 2), spreadRadius: -1),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => Navigator.of(context).pop(),
+                child: ListTile(
+                  title: Text('AI Copilot Suite', style: GoogleFonts.inter(color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 15)),
+                  subtitle: Text('Predictive logs analysis & forecasts', style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 13)),
+                  leading: const Icon(Icons.auto_awesome, color: AppColors.primary, size: 24),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  trailing: const Icon(Icons.arrow_forward_outlined, color: AppColors.primary, size: 20),
+                ),
+              ),
+            ),
+          ),
+
           const SizedBox(height: 32),
 
           Container(
