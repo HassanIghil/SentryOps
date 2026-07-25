@@ -2,17 +2,21 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
+import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.anomaly import detect_anomalies
+from app.anomaly import detect_anomalies, group_anomalies
 from app.config import get_settings
-from app.db import fetch_daily_volumes, fetch_sync_logs
+from app.db import fetch_anomaly_whitelist, fetch_daily_volumes, fetch_sync_logs, sync_recommendations_to_db
 from app.forecast import forecast_disk_usage, forecast_volume
-from app.predictor import predict_failure_risk
+from app.predictive import predict_impending_failure
+from app.predictor import load_artifact, predict_failure_risk
+from app.runbooks import get_runbook
 from app.thresholds import suggest_thresholds
+from app.utils import make_recommendation_id
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("sentryops.ai")
@@ -20,7 +24,7 @@ logger = logging.getLogger("sentryops.ai")
 app = FastAPI(
     title="SentryOps AI Service",
     description="Anomaly detection, volume forecasting, and threshold suggestions for GM-Soft backup monitoring.",
-    version="0.1.0",
+    version="0.2.0",
 )
 
 app.add_middleware(
@@ -50,6 +54,7 @@ def failure_risk(
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
     return predict_failure_risk(logs)
 
+
 @app.get("/insights/anomalies")
 def anomalies(
     server_id: int | None = Query(default=None, description="Filter by server"),
@@ -58,12 +63,15 @@ def anomalies(
     """Flag anomalous sync runs based on volume/duration/bandwidth outliers."""
     try:
         logs = fetch_sync_logs(server_id=server_id, days=days)
+        whitelist = _fetch_whitelist(server_id)
     except Exception as exc:
         logger.exception("DB error fetching sync logs")
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
+    raw = detect_anomalies(logs, whitelist=whitelist)
+    grouped = group_anomalies(raw)
     return {
         "count": 0 if logs.empty else int(len(logs)),
-        "anomalies": detect_anomalies(logs),
+        "anomalies": grouped,
     }
 
 
@@ -99,6 +107,31 @@ def thresholds(
     return {"suggestions": suggest_thresholds(logs)}
 
 
+@app.get("/insights/whitelist")
+def get_whitelist(
+    server_id: int | None = Query(default=None, description="Filter by server"),
+):
+    """Read whitelist patterns from the anomaly_whitelist table."""
+    try:
+        patterns = fetch_anomaly_whitelist(server_id=server_id)
+        return {"patterns": patterns}
+    except Exception as exc:
+        logger.exception("DB error fetching whitelist")
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
+
+
+@app.get("/insights/config")
+def get_config():
+    """Return current AI configuration so the UI can display it."""
+    s = get_settings()
+    return {
+        "min_samples_for_insight": s.min_samples_for_insight,
+        "forecast_horizon_days": s.forecast_horizon_days,
+        "anomaly_contamination": s.anomaly_contamination,
+        "model_available": load_artifact() is not None,
+    }
+
+
 @app.get("/insights/summary")
 def summary(
     server_id: int | None = Query(default=None, description="Filter by server"),
@@ -108,29 +141,147 @@ def summary(
     try:
         logs = fetch_sync_logs(server_id=server_id, days=days)
         daily = fetch_daily_volumes(server_id=server_id, days=days)
+        whitelist = _fetch_whitelist(server_id)
     except Exception as exc:
         logger.exception("DB error during summary")
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
 
-    anomalies = detect_anomalies(logs)
+    raw_anomalies = detect_anomalies(logs, whitelist=whitelist)
+    grouped_anomalies = group_anomalies(raw_anomalies)
     volume_forecast = forecast_volume(daily)
     disk_usage_projection = forecast_disk_usage(daily)
     threshold_suggestions = suggest_thresholds(logs)
     failure_risk = predict_failure_risk(logs)
-    server_insights = _build_server_insights(anomalies, threshold_suggestions, volume_forecast, disk_usage_projection)
+    predictive_alerts = predict_impending_failure(logs)
+    peer_warnings = detect_peer_anomalies(raw_anomalies, logs)
+    server_insights = _build_server_insights(
+        grouped_anomalies, threshold_suggestions, volume_forecast, disk_usage_projection
+    )
     summary_card = _build_summary_card(server_insights, logs, threshold_suggestions, daily)
 
+    all_ids: set[str] = set()
+    for a in grouped_anomalies:
+        if a.get("recommendation_id"):
+            all_ids.add(a["recommendation_id"])
+    for t in threshold_suggestions:
+        if t.get("recommendation_id"):
+            all_ids.add(t["recommendation_id"])
+    for s_ in server_insights:
+        if s_.get("recommendation_id"):
+            all_ids.add(s_["recommendation_id"])
+    for a_ in _build_top_actions(server_insights):
+        if a_.get("recommendation_id"):
+            all_ids.add(a_["recommendation_id"])
+    for pa in predictive_alerts:
+        if pa.get("recommendation_id"):
+            all_ids.add(pa["recommendation_id"])
+    for pw in peer_warnings:
+        if pw.get("recommendation_id"):
+            all_ids.add(pw["recommendation_id"])
+
+    all_recs: list[dict] = []
+    for a in grouped_anomalies:
+        all_recs.append({**a, "kind": "inspect_anomalies", "recommendation_type": "inspect_anomalies"})
+    for t in threshold_suggestions:
+        all_recs.append({**t, "recommendation_type": "create_threshold", "title": t.get("rationale", "Threshold suggestion")})
+    for pa in predictive_alerts:
+        all_recs.append({**pa, "recommendation_type": "predictive_alert"})
+    for pw in peer_warnings:
+        all_recs.append({**pw, "recommendation_type": "peer_warning"})
+    sync_recommendations_to_db(all_recs)
+
+    s = get_settings()
     return {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "summary": summary_card,
         "priority_servers": server_insights[:5],
         "top_actions": _build_top_actions(server_insights),
-        "anomalies": anomalies,
+        "anomalies": grouped_anomalies,
         "volume_forecast": volume_forecast,
         "disk_usage_projection": disk_usage_projection,
         "threshold_suggestions": threshold_suggestions,
         "failure_risk": failure_risk,
+        "predictive_alerts": predictive_alerts,
+        "peer_warnings": peer_warnings,
+        "recommendation_count": len(all_ids),
+        "config": {
+            "min_samples_for_insight": s.min_samples_for_insight,
+            "forecast_horizon_days": s.forecast_horizon_days,
+            "anomaly_contamination": s.anomaly_contamination,
+        },
     }
+
+
+def _fetch_whitelist(server_id: int | None = None) -> list[dict]:
+    try:
+        return fetch_anomaly_whitelist(server_id=server_id)
+    except Exception:
+        logger.warning("Could not fetch anomaly whitelist, proceeding without it")
+        return []
+
+
+def detect_peer_anomalies(anomalies: list[dict], logs: pd.DataFrame) -> list[dict]:
+    """Cross-server anomaly pattern matching.
+
+    - 2+ servers with same root_cause at similar times → shared resource issue
+    - Server X with same metric anomaly that preceded a failure on server Y → X might fail too
+    """
+    if not anomalies or logs.empty:
+        return []
+
+    warnings: list[dict] = []
+
+    from collections import defaultdict
+
+    rc_groups: dict[str, list[dict]] = defaultdict(list)
+    for a in anomalies:
+        rc = a.get("root_cause", "")
+        if rc:
+            rc_groups[rc].append(a)
+
+    for rc, group in rc_groups.items():
+        servers = {a["server_id"] for a in group}
+        if len(servers) > 1:
+            timestamps = [pd.Timestamp(a["started_at"]) for a in group]
+            time_range_h = (max(timestamps) - min(timestamps)).total_seconds() / 3600
+            warnings.append({
+                "type": "shared_resource_issue",
+                "root_cause": rc,
+                "servers": sorted(int(s) for s in servers),
+                "server_count": len(servers),
+                "time_window_hours": round(time_range_h, 1),
+                "message": f"Shared resource issue: {rc}",
+                "recommendation_id": make_recommendation_id("peer", "shared", rc),
+            })
+
+    # Cross-server pattern propagation: if any server had an anomaly matching a
+    # root_cause that preceded a failure on another server, flag it.
+    failed_logs = logs[logs["status"] == "failed"] if "status" in logs.columns else pd.DataFrame()
+    if not failed_logs.empty:
+        for a in anomalies:
+            rc = a.get("root_cause", "")
+            if not rc:
+                continue
+            similar_failures = failed_logs[
+                (failed_logs["server_id"] != a["server_id"])
+            ]
+            if not similar_failures.empty:
+                warnings.append({
+                    "type": "pattern_propagation",
+                    "root_cause": rc,
+                    "source_server_id": int(a["server_id"]),
+                    "source_hostname": a.get("hostname", ""),
+                    "message": (
+                        f"Server {a['hostname']} shows anomaly pattern that "
+                        f"preceded failures on other servers."
+                    ),
+                    "recommendation_id": make_recommendation_id(
+                        "peer", "propagation", int(a["server_id"]), rc
+                    ),
+                })
+                break
+
+    return warnings
 
 
 def _build_server_insights(
@@ -140,6 +291,8 @@ def _build_server_insights(
     disk_usage_projection: list[dict],
 ) -> list[dict]:
     servers: dict[int, dict] = {}
+    per_server_anomalies: dict[int, list[dict]] = {}
+    per_server_confidences: dict[int, list[float]] = {}
 
     def ensure(server_id: int, hostname: str | None = None) -> dict:
         record = servers.setdefault(
@@ -183,6 +336,9 @@ def _build_server_insights(
                 "detail": anomaly.get("reason", ""),
             }
         )
+        per_server_anomalies.setdefault(server_id, []).append(anomaly)
+        if anomaly.get("confidence") is not None:
+            per_server_confidences.setdefault(server_id, []).append(float(anomaly["confidence"]))
 
     for suggestion in threshold_suggestions:
         server_id = int(suggestion.get("server_id", 0))
@@ -199,6 +355,8 @@ def _build_server_insights(
                 "detail": suggestion.get("rationale", ""),
             }
         )
+        if suggestion.get("confidence") is not None:
+            per_server_confidences.setdefault(server_id, []).append(float(suggestion["confidence"]))
 
     for forecast in volume_forecast:
         server_id = int(forecast.get("server_id", 0))
@@ -234,9 +392,14 @@ def _build_server_insights(
             score += 10
         score = min(score, 100)
 
+        sid = record["server_id"]
+        server_anomalies = per_server_anomalies.get(sid, [])
+        confs = per_server_confidences.get(sid, [])
+        insight_confidence = round(sum(confs) / len(confs), 4) if confs else 0.5
+
         severity = _severity_from_score(score)
         primary_issue = _primary_issue(record)
-        recommended_actions = _recommended_actions(record)
+        recommended_actions = _recommended_actions(record, server_anomalies)
         insights.append(
             {
                 "server_id": record["server_id"],
@@ -257,6 +420,10 @@ def _build_server_insights(
                 "projected_cumulative_bytes": record["projected_cumulative_bytes"],
                 "trend_slope_per_day": record["trend_slope_per_day"],
                 "failure_rate": record["failure_rate"],
+                "confidence": insight_confidence,
+                "recommendation_id": make_recommendation_id(
+                    "insight", record["server_id"], record["hostname"], primary_issue
+                ),
             }
         )
 
@@ -325,12 +492,15 @@ def _build_top_actions(server_insights: list[dict]) -> list[dict]:
                 "summary": item["summary"],
                 "severity": item["severity"],
                 "action": action,
+                "recommendation_id": make_recommendation_id(
+                    "action", item["server_id"], f"Focus on {item['hostname']}"
+                ),
             }
         )
     return actions
 
 
-def _recommended_actions(record: dict) -> list[dict]:
+def _recommended_actions(record: dict, server_anomalies: list[dict] | None = None) -> list[dict]:
     actions: list[dict] = []
     for threshold in record["thresholds"]:
         metric = threshold.get("metric")
@@ -348,6 +518,21 @@ def _recommended_actions(record: dict) -> list[dict]:
                 "rationale": threshold.get("rationale", ""),
             }
         )
+
+    runbook_actions = get_runbook(record)
+    for ra in runbook_actions:
+        actions.append(
+            {
+                "label": ra["action"],
+                "action_type": "runbook_step",
+                "step_order": ra["step_order"],
+                "expected_impact": ra["expected_impact"],
+                "server_id": record["server_id"],
+                "hostname": record["hostname"],
+                "rationale": ra["expected_impact"],
+            }
+        )
+
     if not actions:
         actions.append(
             {

@@ -2,6 +2,24 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class LoginResult {
+  final bool success;
+  final String? token;
+  final bool requiresTwoFactor;
+  final String? partialToken;
+  final Map<String, dynamic>? user;
+  final String? error;
+
+  LoginResult({
+    required this.success,
+    this.token,
+    this.requiresTwoFactor = false,
+    this.partialToken,
+    this.user,
+    this.error,
+  });
+}
+
 class ApiService {
   static const String _tokenKey = 'auth_token';
   static const String _baseUrlKey = 'base_url';
@@ -28,7 +46,7 @@ class ApiService {
       return _configuredBaseUrl.trim().replaceFirst(RegExp(r'/$'), '');
     }
     return kIsWeb ? 'http://127.0.0.1:8080' : 'http://192.168.31.157:8080';
-  }
+    }
 
   Future<String> get baseUrl async {
     if (_configuredBaseUrl.trim().isNotEmpty) return defaultBaseUrl;
@@ -50,6 +68,8 @@ class ApiService {
     await prefs.setString(_baseUrlKey, url);
   }
 
+  bool get hasToken => _dio.options.headers.containsKey('Authorization');
+
   Future<void> _restoreSession() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString(_tokenKey);
@@ -65,23 +85,154 @@ class ApiService {
     return List<Map<String, dynamic>>.from(body as List);
   }
 
-  Future<bool> login(String email, String password) async {
+  Future<LoginResult> login(String email, String password) async {
     final url = await baseUrl;
     try {
       final res = await _dio.post(
         '$url/api/auth/login',
         data: {'email': email, 'password': password},
       );
-      final token = res.data['token'] as String?;
+      final data = res.data as Map<String, dynamic>;
+
+      if (data['requires_two_factor'] == true) {
+        return LoginResult(
+          success: true,
+          requiresTwoFactor: true,
+          partialToken: data['partial_token'] as String?,
+        );
+      }
+
+      final token = data['token'] as String?;
       if (token != null) {
         _dio.options.headers['Authorization'] = 'Bearer $token';
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_tokenKey, token);
-        return true;
+        return LoginResult(
+          success: true,
+          token: token,
+          user: data['user'] as Map<String, dynamic>?,
+        );
       }
-      return false;
+      return LoginResult(success: false, error: 'Invalid credentials.');
+    } on DioException catch (e) {
+      final message = e.response?.data?['message'] ?? 'Invalid email or password.';
+      return LoginResult(success: false, error: message);
+    }
+  }
+
+  Future<LoginResult> twoFactorChallenge(String partialToken, String code) async {
+    final url = await baseUrl;
+    try {
+      final res = await _dio.post(
+        '$url/api/auth/two-factor-challenge',
+        data: {'partial_token': partialToken, 'code': code},
+      );
+      final data = res.data as Map<String, dynamic>;
+      final token = data['token'] as String?;
+      if (token != null) {
+        _dio.options.headers['Authorization'] = 'Bearer $token';
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_tokenKey, token);
+        return LoginResult(
+          success: true,
+          token: token,
+          user: data['user'] as Map<String, dynamic>?,
+        );
+      }
+      return LoginResult(success: false, error: 'Invalid code.');
+    } on DioException catch (e) {
+      final message = e.response?.data?['message'] ?? 'Invalid code.';
+      return LoginResult(success: false, error: message);
+    }
+  }
+
+  Future<LoginResult> twoFactorRecovery(String partialToken, String recoveryCode) async {
+    final url = await baseUrl;
+    try {
+      final res = await _dio.post(
+        '$url/api/auth/two-factor-recovery',
+        data: {'partial_token': partialToken, 'recovery_code': recoveryCode},
+      );
+      final data = res.data as Map<String, dynamic>;
+      final token = data['token'] as String?;
+      if (token != null) {
+        _dio.options.headers['Authorization'] = 'Bearer $token';
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_tokenKey, token);
+        return LoginResult(
+          success: true,
+          token: token,
+          user: data['user'] as Map<String, dynamic>?,
+        );
+      }
+      return LoginResult(success: false, error: 'Invalid recovery code.');
+    } on DioException catch (e) {
+      final message = e.response?.data?['errors']?['recovery_code']?[0] ?? 'Invalid recovery code.';
+      return LoginResult(success: false, error: message);
+    }
+  }
+
+  Future<Map<String, dynamic>?> getUser() async {
+    if (!hasToken) return null;
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      final res = await _dio.get('$url/api/auth/user');
+      return res.data['user'] as Map<String, dynamic>?;
+    } on DioException {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>> forgotPassword(String email) async {
+    final url = await baseUrl;
+    try {
+      final res = await _dio.post(
+        '$url/api/auth/forgot-password',
+        data: {'email': email},
+      );
+      return res.data as Map<String, dynamic>;
+    } on DioException {
+      return {'message': 'Failed to send reset email.'};
+    }
+  }
+
+  Future<String?> resetPassword(String email, String token, String password) async {
+    final url = await baseUrl;
+    try {
+      await _dio.post(
+        '$url/api/auth/reset-password',
+        data: {
+          'email': email,
+          'token': token,
+          'password': password,
+          'password_confirmation': password,
+        },
+      );
+      return null;
+    } on DioException catch (e) {
+      final message = e.response?.data?['message'] ?? 'Reset failed.';
+      return message;
+    }
+  }
+
+  Future<bool> resendVerification(String email) async {
+    final url = await baseUrl;
+    try {
+      await _dio.post('$url/api/auth/resend-verification', data: {'email': email});
+      return true;
     } on DioException {
       return false;
+    }
+  }
+
+  Future<String?> verifyEmail(String email, String code) async {
+    final url = await baseUrl;
+    try {
+      await _dio.post('$url/api/auth/verify-email', data: {'email': email, 'code': code});
+      return null;
+    } on DioException catch (e) {
+      return e.response?.data?['message'] ?? 'Verification failed.';
     }
   }
 
@@ -168,6 +319,112 @@ class ApiService {
       return res.data as Map<String, dynamic>;
     } on DioException {
       return {};
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // AI recommendation actions – call Laravel backend, NOT ai-service
+  // ---------------------------------------------------------------------------
+
+  Future<bool> applyRecommendation(String recommendationId) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      await _dio.post('$url/api/ai/recommendations/$recommendationId/apply');
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
+
+  Future<bool> ignoreRecommendation(String recommendationId) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      await _dio.post('$url/api/ai/recommendations/$recommendationId/ignore');
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
+
+  Future<bool> rateRecommendation(
+    String recommendationId, {
+    int? rating,
+    bool? wasHelpful,
+    String? comment,
+  }) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      final data = <String, dynamic>{};
+      if (rating != null) data['rating'] = rating;
+      if (wasHelpful != null) data['was_helpful'] = wasHelpful;
+      if (comment != null) data['comment'] = comment;
+      await _dio.post(
+        '$url/api/ai/recommendations/$recommendationId/feedback',
+        data: data,
+      );
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getRecommendations({
+    int? serverId,
+    String? status,
+  }) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      final params = <String, dynamic>{};
+      if (serverId != null) params['server_id'] = serverId;
+      if (status != null) params['status'] = status;
+      final res = await _dio.get(
+        '$url/api/ai/recommendations',
+        queryParameters: params,
+      );
+      return _listFromResponse(res.data);
+    } on DioException {
+      return [];
+    }
+  }
+
+  Future<Map<String, dynamic>> getAiPerformance() async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      final res = await _dio.get('$url/api/ai/performance');
+      return res.data as Map<String, dynamic>;
+    } on DioException {
+      return {};
+    }
+  }
+
+  Future<bool> whitelistAnomaly(
+    int serverId,
+    String metric,
+    String operator,
+    double value,
+    String reason,
+  ) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      await _dio.post(
+        '$url/api/ai/whitelist',
+        data: {
+          'server_id': serverId,
+          'metric': metric,
+          'operator': operator,
+          'value': value,
+          'reason': reason,
+        },
+      );
+      return true;
+    } on DioException {
+      return false;
     }
   }
 }

@@ -19,6 +19,7 @@
       retries: 10
 
   backend:
+    profiles: ["docker"]
     build:
       context: ./backend
       dockerfile: Dockerfile

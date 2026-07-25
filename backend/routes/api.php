@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AiRecommendationController;
 use App\Http\Controllers\AlertThresholdController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ServerController;
@@ -8,6 +9,12 @@ use Illuminate\Support\Facades\Route;
 
 // Mobile app auth
 Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+Route::post('/auth/two-factor-challenge', [AuthController::class, 'twoFactorChallenge']);
+Route::post('/auth/two-factor-recovery', [AuthController::class, 'twoFactorRecovery']);
+Route::post('/auth/resend-verification', [AuthController::class, 'resendVerification']);
+Route::post('/auth/verify-email', [AuthController::class, 'verifyEmail']);
 Route::post('/sync-logs', [SyncLogController::class, 'store']);
 
 // Protected API routes
@@ -21,5 +28,16 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('alert-thresholds', AlertThresholdController::class);
 
+    Route::get('/auth/user', [AuthController::class, 'user']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    Route::prefix('ai')->group(function () {
+        Route::get('recommendations', [AiRecommendationController::class, 'index']);
+        Route::post('recommendations/{id}/apply', [AiRecommendationController::class, 'apply']);
+        Route::post('recommendations/{id}/ignore', [AiRecommendationController::class, 'ignore']);
+        Route::post('recommendations/{id}/feedback', [AiRecommendationController::class, 'feedback']);
+        Route::get('performance', [AiRecommendationController::class, 'performance']);
+        Route::post('whitelist', [AiRecommendationController::class, 'whitelist']);
+        Route::delete('whitelist/{id}', [AiRecommendationController::class, 'removeWhitelist']);
+    });
 });
