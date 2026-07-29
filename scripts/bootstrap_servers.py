@@ -3,9 +3,8 @@
 import pymysql
 
 ROWS = [
-    (1, "Backup Server 01", "srv-backup-01.gmsoft.local", "gmsoft-backup-01", "active", 1099511627776, 536870912000),
-    (2, "Backup Server 02", "srv-backup-02.gmsoft.local", "gmsoft-backup-02", "active", 1099511627776, 644245094400),
-    (3, "Database Replica", "srv-db-replica.gmsoft.local", "gmsoft-db-replica", "active", 1099511627776, 429496729600),
+    (1, "prod-backup-01", "prod-backup-01", "gdrive:SentryOps-Demo/prod-backup-01", "active", 1099511627776, 536870912000),
+    (2, "prod-backup-02", "prod-backup-02", "gdrive:SentryOps-Demo/prod-backup-02", "active", 1099511627776, 644245094400),
 ]
 
 SQL = """
