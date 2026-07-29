@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 
 class NotificationsScreen extends StatelessWidget {
@@ -7,118 +9,124 @@ class NotificationsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final history = NotificationService.history;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Notifications'),
         automaticallyImplyLeading: true,
+        actions: [
+          if (history.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.clear_all),
+              tooltip: 'Clear all',
+              onPressed: () {
+                NotificationService.clearHistory();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Notifications cleared')),
+                );
+              },
+            ),
+        ],
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'Notification Center',
-                  style: GoogleFonts.inter(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.4),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    color: AppColors.success.withValues(alpha: 0.14),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.success.withValues(alpha: 0.12),
-                        blurRadius: 28,
-                        spreadRadius: 0,
+      body: history.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 100,
+                      height: 100,
+                      decoration: BoxDecoration(
+                        color: AppColors.success.withAlpha(36),
+                        shape: BoxShape.circle,
                       ),
-                    ],
-                  ),
-                  child: Icon(
-                    Icons.check_circle,
-                    size: 60,
-                    color: AppColors.success,
-                  ),
+                      child: Icon(
+                        Icons.check_circle,
+                        size: 60,
+                        color: AppColors.success,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    Text(
+                      'No alerts',
+                      style: GoogleFonts.inter(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'All systems operational',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.secondary,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 28),
-                Text(
-                  'Supervision status: Healthy',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.2),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'All systems operational. No action required at this time.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.secondary,
-                  ),
-                ),
-                const SizedBox(height: 28),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(24),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: history.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final event = history[index];
+                final isFail = event.type == 'sync_fail';
+                final icon = isFail ? Icons.error_outline : Icons.warning_amber_rounded;
+                final color = isFail ? AppColors.error : Colors.orange.shade700;
+                final time = DateFormat('MMM d, HH:mm').format(event.timestamp);
+
+                return Container(
                   decoration: BoxDecoration(
                     color: AppColors.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: AppColors.outline.withValues(alpha: 0.35)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.outline.withValues(alpha: 0.12),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
-                        spreadRadius: -2,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: color.withAlpha(77),
+                    ),
+                  ),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    leading: Icon(icon, color: color, size: 28),
+                    title: Text(
+                      event.title,
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
                       ),
-                    ],
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 4),
+                        Text(
+                          event.body,
+                          style: GoogleFonts.inter(
+                            color: AppColors.secondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          time,
+                          style: GoogleFonts.inter(
+                            color: AppColors.outline,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: Column(
-                    children: [
-                      _notificationRow('No threshold violations or warnings', AppColors.success),
-                      const SizedBox(height: 16),
-                      _notificationRow('All backups synced successfully', AppColors.success),
-                      const SizedBox(height: 16),
-                      _notificationRow('All servers within normal parameters', AppColors.success),
-                    ],
-                  ),
-                ),
-              ],
+                );
+              },
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _notificationRow(String message, Color color) {
-    return Row(
-      children: [
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            message,
-            style: GoogleFonts.inter(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppColors.onSurface,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

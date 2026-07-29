@@ -23,18 +23,18 @@
 ## Architecture Overview
 
 ```
-┌──────────────────────────────────────────────────────────────────────┐
-                           CLIENTS
-┌──────────────┐  ┌──────────────────┐  ┌────────────────────────────┐
-│  Flutter App  │  │  React Web SPA   │  │  Simulated Servers (×3)    │
-│  (mobile/lib) │  │  (resources/js)  │  │  (scripts/simulated)       │
-│  Port :8080   │  │  Inertia.js      │  │  POST /api/sync-logs       │
-└──────┬───────┘  └────────┬─────────┘  └────────────┬───────────────┘
-       │                   │                          │
-       │    ┌──────────────┴──────────────┐           │
-       │    │      LARAVEL BACKEND         │           │
-       │    │  (backend/)                  │           │
-       │    │  Port :8080                  │◄──────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+                          CLIENTS
+┌──────────────┐  ┌──────────────────┐  ┌───────────────────────────┐
+│  Flutter App  │  │  React Web SPA   │  │  Rclone Backup Agent (×N) │
+│  (mobile/lib) │  │  (resources/js)  │  │  (scripts/)               │
+│  Port :8080   │  │  Inertia.js      │  │  runs on each VM          │
+└──────┬───────┘  └────────┬─────────┘  │  POST /api/sync-logs       │
+       │                   │            └───────────┬───────────────┘
+       │    ┌──────────────┴──────────────┐         │
+       │    │      LARAVEL BACKEND         │         │
+       │    │  (backend/)                  │         │
+       │    │  Port :8080                  │◄────────┘
        │    │  Sanctum API + Inertia SPA  │
        │    │  Auth, CRUD, Recommendations│
        │    └──────────────┬──────────────┘
@@ -138,9 +138,19 @@ SentryOps/
 │       ├── services/         # ApiService, NotificationService
 │       └── theme/            # AppColors, text theme
 │
-├── docker-compose.yml        # 7 services (mysql, backend, ai, pma, 3 sims)
-├── scripts/                  # Simulated server Python scripts
-├── docs/PLAN.md
+├── docker-compose.yml        # 5 services (mysql, backend, ai, pma) + 3 simulators (profile-only)
+├── scripts/
+│   ├── rclone_parser.py       # Parse rclone stdout/stderr → structured dict
+│   ├── rclone_backup_agent.py # Agent that runs rclone sync & POSTs to API
+│   ├── rclone-backup-agent.py # CLI entry-point shim
+│   ├── test_rclone_parser.py  # 7 parser unit tests
+│   ├── test_rclone_agent.py   # 20 agent tests (fixtures, HTTP, outbox/retry)
+│   ├── README_agent.md        # Agent deployment docs
+│   ├── bootstrap_servers.py   # Seed servers in DB
+│   └── fixtures/              # 3 sample rclone logs (success, failure, partial)
+├── docs/
+│   ├── PLAN.md
+│   └── DEMO_CHECKLIST.md
 └── artifacts/                # Shared model artifacts volume
 ```
 
@@ -359,15 +369,17 @@ The web dashboard is built with React 19 + Inertia.js 3 (server-driven SPA) + Ta
 
 ## Infrastructure (Docker)
 
-7 services defined in `docker-compose.yml`:
+5 services defined in `docker-compose.yml` (plus 3 optional simulator containers behind `profiles: ["simulators"]`):
 
 | Service | Image | Port | Purpose |
 |---------|-------|------|---------|
 | `mysql` | mysql:8.4 | 3306 | Primary database |
 | `backend` | php:8.5-cli (custom) | 8080 | Laravel API + Inertia SPA |
 | `ai-service` | python:3.12-slim (custom) | 8001 | FastAPI AI microservice |
-| `sim-server-1/2/3` | python:3.12-slim | — | Simulated backup servers (profile: simulators) |
 | `phpmyadmin` | phpmyadmin:latest | 8081 | Database admin UI |
+| `sim-server-1/2/3` | python:3.12-slim | — | Simulated backup servers (profile: simulators, not for prod) |
+
+> **Rclone Agent** does NOT run in Docker. It runs as a systemd service or cron job directly on each VM being monitored (see `scripts/README_agent.md` for deployment).
 
 **Volumes:** `mysql_data` (persistent DB), `backend_storage`, `sim_server_*_state`
 
@@ -381,8 +393,10 @@ The web dashboard is built with React 19 + Inertia.js 3 (server-driven SPA) + Ta
 ## Data Flow
 
 ```
-[Simulated Servers]
-  │ POST /api/sync-logs (every 30s)
+[VM: Rclone Backup Agent]
+  │ 1. rclone sync -v → parse_rclone_output()
+  │ 2. POST /api/sync-logs (JSON payload)
+  │ 3. Retry 3× on failure, fallback to outbox
   ▼
 [Laravel Backend] ─── INSERT INTO sync_logs ──→ [MySQL]
   │                                                 │
@@ -430,6 +444,8 @@ The web dashboard is built with React 19 + Inertia.js 3 (server-driven SPA) + Ta
    docker compose up -d mysql ai-service phpmyadmin
    # Backend runs locally or via docker profile:
    docker compose --profile docker up -d backend
+   # Simulators (optional, dev only):
+   docker compose --profile simulators up -d
    ```
 
 3. **Install backend dependencies & migrate:**
@@ -440,25 +456,23 @@ The web dashboard is built with React 19 + Inertia.js 3 (server-driven SPA) + Ta
    php artisan migrate --seed
    ```
 
-4. **Generate test data:**
-   ```bash
-   php artisan backup:simulate --days=30
-   ```
-
-5. **Run Flutter app:**
+4. **Run Flutter app:**
    ```bash
    cd mobile
    flutter pub get
    flutter run
    ```
 
-6. **Run AI service locally (optional):**
+5. **Run AI service locally (optional):**
    ```bash
    cd ai-service
    python -m venv .venv
    pip install -r requirements.txt
    uvicorn app.main:app --reload --port 8001
    ```
+
+6. **Deploy Rclone Agent on each VM:**
+   Each monitored VM needs the agent from `scripts/`. See `scripts/README_agent.md` for full instructions including cron/systemd setup, environment variables, and outbox configuration.
 
 ### Seed Credentials
 
@@ -479,11 +493,9 @@ Based on comprehensive codebase analysis, the following improvements are recomme
 
 2. **Add rate limiting to public auth endpoints** — `forgotPassword`, `resendVerification`, and `verifyEmail` have no rate limiting, making them vulnerable to brute-force attacks on the 6-digit code space (1M combinations).
 
-3. **Fix `volume_forecast` being empty** — The `insights/summary` response shows `volume_forecast: []` despite 600+ sync log records. This is because `forecast_volume()` requires `fetch_daily_volumes()` which groups by `DATE(started_at)` — the historical data may only span a limited date range. The `GenerateBackupLogs` command should distribute dates across the full 30-day window.
+3. **Fix `volume_forecast` being empty** — The `insights/summary` response shows `volume_forecast: []` despite 600+ sync log records. This is because `forecast_volume()` requires `fetch_daily_volumes()` which groups by `DATE(started_at)` — the historical data may only span a limited date range. Ensure historical data spans the full window.
 
 ### Medium Priority
-
-4. **Complete the Flutter notification system** — `NotificationService` is initialized but never triggered. Wire it to a polling mechanism or push notification listener that alerts on failed sync runs.
 
 5. **Add error boundary in `AiRecommendationController::apply`** — When applying a recommendation with `type=create_threshold`, the code reads `$recommendation['metadata']` without null checking the JSON decode. A recommendation with missing or malformed metadata will crash.
 
