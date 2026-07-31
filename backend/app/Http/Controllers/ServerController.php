@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Server;
 use App\Models\SyncLog;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -66,20 +67,22 @@ class ServerController extends Controller
 
     private function failureRiskByServer(): array
     {
-        $baseUrl = rtrim((string) config('services.ai.url', env('AI_SERVICE_URL', 'http://127.0.0.1:8001')), '/');
+        return Cache::remember('ai.failure-risk.by-server', now()->addSeconds(60), function () {
+            $baseUrl = rtrim((string) config('services.ai.url', env('AI_SERVICE_URL', 'http://127.0.0.1:8001')), '/');
 
-        try {
-            $response = Http::timeout(3)->get("{$baseUrl}/insights/failure-risk");
-            if (! $response->ok()) {
+            try {
+                $response = Http::timeout(3)->get("{$baseUrl}/insights/failure-risk");
+                if (! $response->ok()) {
+                    return [];
+                }
+
+                return collect($response->json('predictions', []))
+                    ->keyBy('server_id')
+                    ->all();
+            } catch (\Throwable) {
                 return [];
             }
-
-            return collect($response->json('predictions', []))
-                ->keyBy('server_id')
-                ->all();
-        } catch (\Throwable) {
-            return [];
-        }
+        });
     }
 
     private function dashboardStatus(Server $server, ?float $riskScore): string

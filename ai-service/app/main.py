@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.anomaly import detect_anomalies, group_anomalies
+from app.cache import cached, invalidate
 from app.config import get_settings
 from app.db import fetch_anomaly_whitelist, fetch_daily_volumes, fetch_sync_logs, sync_recommendations_to_db
 from app.forecast import forecast_disk_usage, forecast_volume
@@ -42,6 +43,7 @@ def health():
 
 
 @app.get("/insights/failure-risk")
+@cached(ttl_seconds=60, name="failure_risk")
 def failure_risk(
     server_id: int | None = Query(default=None, description="Filter by server"),
     days: int = Query(default=90, ge=1, le=365),
@@ -56,6 +58,7 @@ def failure_risk(
 
 
 @app.get("/insights/anomalies")
+@cached(ttl_seconds=60, name="anomalies")
 def anomalies(
     server_id: int | None = Query(default=None, description="Filter by server"),
     days: int = Query(default=30, ge=1, le=365),
@@ -76,6 +79,7 @@ def anomalies(
 
 
 @app.get("/insights/forecast")
+@cached(ttl_seconds=300, name="forecast")
 def forecast(
     server_id: int | None = Query(default=None, description="Filter by server"),
     days: int = Query(default=90, ge=1, le=365),
@@ -94,6 +98,7 @@ def forecast(
 
 
 @app.get("/insights/thresholds")
+@cached(ttl_seconds=120, name="thresholds")
 def thresholds(
     server_id: int | None = Query(default=None, description="Filter by server"),
     days: int = Query(default=90, ge=1, le=365),
@@ -133,6 +138,7 @@ def get_config():
 
 
 @app.get("/insights/summary")
+@cached(ttl_seconds=60, name="summary")
 def summary(
     server_id: int | None = Query(default=None, description="Filter by server"),
     days: int = Query(default=30, ge=1, le=365),
