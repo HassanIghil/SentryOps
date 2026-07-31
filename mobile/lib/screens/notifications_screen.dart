@@ -4,8 +4,34 @@ import 'package:intl/intl.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 
-class NotificationsScreen extends StatelessWidget {
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Reload persisted events (background deliveries are written to disk
+    // by the FCM background isolate, unseen by the main isolate).
+    NotificationService.loadHistory().then((_) {
+      if (mounted) setState(() {});
+    });
+    NotificationService.addListener(_onHistoryChanged);
+  }
+
+  @override
+  void dispose() {
+    NotificationService.removeListener(_onHistoryChanged);
+    super.dispose();
+  }
+
+  void _onHistoryChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {

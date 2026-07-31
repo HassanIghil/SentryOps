@@ -1,7 +1,9 @@
-import 'dart:typed_data';
+import 'dart:convert';
 import 'dart:ui' show Color;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class NotificationEvent {
   final int id;
@@ -9,6 +11,7 @@ class NotificationEvent {
   final String body;
   final DateTime timestamp;
   final String type;
+  final String? sourceKey;
 
   NotificationEvent({
     required this.id,
@@ -16,9 +19,35 @@ class NotificationEvent {
     required this.body,
     DateTime? timestamp,
     this.type = 'alert',
+    this.sourceKey,
   }) : timestamp = timestamp ?? DateTime.now();
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'body': body,
+    'timestamp': timestamp.toIso8601String(),
+    'type': type,
+    'sourceKey': sourceKey,
+  };
+
+  factory NotificationEvent.fromJson(Map<String, dynamic> json) {
+    return NotificationEvent(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      title: (json['title'] as String?) ?? '',
+      body: (json['body'] as String?) ?? '',
+      timestamp:
+          DateTime.tryParse((json['timestamp'] as String?) ?? '') ??
+          DateTime.now(),
+      type: (json['type'] as String?) ?? 'alert',
+      sourceKey: json['sourceKey'] as String?,
+    );
+  }
 }
 
+/// Records push-alert history in memory AND persists it to disk so
+/// notifications received while the app is backgrounded (or after it was
+/// killed) still appear on the Notifications screen.
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -26,9 +55,17 @@ class NotificationService {
   static final List<NotificationEvent> _history = [];
   static List<NotificationEvent> get history => List.unmodifiable(_history);
 
+  static final List<VoidCallback> _listeners = [];
+
   static int _nextId = 0;
 
   static const String channelId = 'sentryops_alerts';
+  static const String _historyKey = 'notification_history';
+
+  static void addListener(VoidCallback callback) => _listeners.add(callback);
+
+  static void removeListener(VoidCallback callback) =>
+      _listeners.remove(callback);
 
   static Future<void> init() async {
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -55,14 +92,56 @@ class NotificationService {
         ledColor: const Color(0xFFD32F2F),
       ),
     );
+
+    await loadHistory();
   }
 
+  /// Reload persisted history from disk (called at startup and when the
+  /// Notifications screen opens, since background isolates persist events
+  /// the main isolate has not seen yet).
+  static Future<void> loadHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_historyKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      final loaded =
+          decoded
+              .whereType<Map<String, dynamic>>()
+              .map(NotificationEvent.fromJson)
+              .toList();
+      _history
+        ..clear()
+        ..addAll(loaded);
+    } catch (_) {
+      // Corrupt cache is not fatal; start fresh.
+    }
+  }
+
+  static Future<void> _persist() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _historyKey,
+      jsonEncode(_history.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  static void _notify() {
+    for (final listener in List.of(_listeners)) {
+      listener();
+    }
+  }
+
+  /// Show a system notification and record it in history.
   static Future<void> showAlert({
     required int id,
     required String title,
     required String body,
     String type = 'alert',
+    String? sourceKey,
   }) async {
+    if (sourceKey != null && _alreadyRecorded(sourceKey)) return;
+
     final androidDetails = AndroidNotificationDetails(
       channelId,
       'SentryOps Alerts',
@@ -81,15 +160,63 @@ class NotificationService {
     final details = NotificationDetails(android: androidDetails, iOS: iosDetails);
     await _plugin.show(id, title, body, details);
 
-    _history.insert(0, NotificationEvent(
-      id: _nextId++,
+    await _record(
+      id: id,
       title: title,
       body: body,
       type: type,
-    ));
+      sourceKey: sourceKey,
+    );
   }
 
-  static void clearHistory() {
+  /// Record an event in history without showing a system notification
+  /// (used for background/terminated deliveries where the OS already
+  /// displayed the tray notification).
+  static Future<void> recordEvent({
+    required int id,
+    required String title,
+    required String body,
+    String type = 'alert',
+    String? sourceKey,
+  }) async {
+    if (sourceKey != null && _alreadyRecorded(sourceKey)) return;
+    await _record(
+      id: id,
+      title: title,
+      body: body,
+      type: type,
+      sourceKey: sourceKey,
+    );
+  }
+
+  static bool _alreadyRecorded(String sourceKey) =>
+      _history.any((e) => e.sourceKey == sourceKey);
+
+  static Future<void> _record({
+    required int id,
+    required String title,
+    required String body,
+    required String type,
+    String? sourceKey,
+  }) async {
+    _history.insert(
+      0,
+      NotificationEvent(
+        id: _nextId++,
+        title: title,
+        body: body,
+        type: type,
+        sourceKey: sourceKey,
+      ),
+    );
+    _notify();
+    await _persist();
+  }
+
+  static Future<void> clearHistory() async {
     _history.clear();
+    _notify();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_historyKey);
   }
 }
