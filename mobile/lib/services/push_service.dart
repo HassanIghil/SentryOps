@@ -1,0 +1,77 @@
+import 'dart:io' show Platform;
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/material.dart';
+
+import 'api_service.dart';
+import 'notification_service.dart';
+
+class PushService {
+  static FirebaseMessaging? _messaging;
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+
+  /// Initialize Firebase + FCM and wire message handlers.
+  /// Call once at app startup, before runApp.
+  static Future<void> init() async {
+    await Firebase.initializeApp();
+    _messaging = FirebaseMessaging.instance;
+
+    await _messaging?.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+
+    FirebaseMessaging.onMessage.listen(_onForeground);
+    FirebaseMessaging.onMessageOpenedApp.listen(_onOpened);
+    _handleInitialMessage();
+  }
+
+  /// Send the device FCM token to the backend so pushes can target this phone.
+  static Future<void> registerToken(ApiService api) async {
+    final token = await _currentToken();
+    if (token == null) return;
+    await api.registerDevice(token, Platform.isIOS ? 'ios' : 'android');
+  }
+
+  /// Remove this device from the backend (call on logout).
+  static Future<void> unregisterToken(ApiService api) async {
+    final token = await _currentToken();
+    if (token == null) return;
+    await api.unregisterDevice(token);
+  }
+
+  static Future<String?> _currentToken() async {
+    if (_messaging == null) return null;
+    try {
+      return await _messaging!.getToken();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static void _onForeground(RemoteMessage message) {
+    final n = message.notification;
+    if (n == null) return;
+    NotificationService.showAlert(
+      id: message.data['run_id']?.hashCode ??
+          DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      title: n.title ?? 'SentryOps Alert',
+      body: n.body ?? '',
+      type: message.data['type'] ?? 'alert',
+    );
+  }
+
+  static void _onOpened(RemoteMessage message) {
+    navigatorKey.currentState?.pushNamed('/notifications');
+  }
+
+  static Future<void> _handleInitialMessage() async {
+    final message = await _messaging?.getInitialMessage();
+    if (message != null) {
+      navigatorKey.currentState?.pushNamed('/notifications');
+    }
+  }
+}

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Server;
 use App\Models\SyncLog;
+use App\Services\FcmService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -28,7 +29,48 @@ class SyncLogController extends Controller
             'ended_at' => ['nullable', 'date', 'after_or_equal:started_at'],
         ]);
 
-        return response()->json(SyncLog::create($data), 201);
+        $log = SyncLog::create($data);
+
+        // Only alert on failures that actually copied data (a 0-byte failure
+        // means nothing was lost, so it would just be notification noise).
+        if ($log->status === 'failed' && (int) $log->volume_copied_bytes > 0) {
+            try {
+                $hostname = $log->server?->hostname ?? 'server #' . $log->server_id;
+                app(FcmService::class)->notifyAll(
+                    title: 'Backup Failed on ' . $hostname,
+                    body: 'Run #' . $log->id . ' lost ' . self::formatBytes((int) $log->volume_copied_bytes)
+                        . ' (' . $log->duration_seconds . 's)'
+                        . ($log->error_message ? ': ' . self::truncate($log->error_message, 80) : ''),
+                    data: [
+                        'type' => 'sync_fail',
+                        'server_id' => (string) $log->server_id,
+                        'run_id' => (string) $log->id,
+                        'volume_copied_bytes' => (string) $log->volume_copied_bytes,
+                        'duration_seconds' => (string) $log->duration_seconds,
+                    ],
+                );
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('FCM notify failed: ' . $e->getMessage());
+            }
+        }
+
+        return response()->json($log, 201);
+    }
+
+    private static function formatBytes(int $bytes): string
+    {
+        if ($bytes >= 1_073_741_824) {
+            return number_format($bytes / 1_073_741_824, 1) . ' GB';
+        }
+        if ($bytes >= 1_048_576) {
+            return number_format($bytes / 1_048_576, 1) . ' MB';
+        }
+        return number_format($bytes / 1024, 1) . ' KB';
+    }
+
+    private static function truncate(string $value, int $length): string
+    {
+        return mb_strlen($value) > $length ? mb_substr($value, 0, $length) . '…' : $value;
     }
     public function index()
     {

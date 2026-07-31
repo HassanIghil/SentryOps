@@ -19,11 +19,13 @@ import 'screens/thresholds_screen.dart';
 import 'screens/verify_email_screen.dart';
 import 'services/api_service.dart';
 import 'services/notification_service.dart';
+import 'services/push_service.dart';
 import 'theme/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await NotificationService.init();
+  await PushService.init();
   runApp(
     MultiProvider(
       providers: [
@@ -38,10 +40,7 @@ void main() async {
           create: (ctx) => ThresholdsProvider(ctx.read<ApiService>()),
         ),
         ChangeNotifierProvider(
-          create: (ctx) => DashboardProvider(
-            ctx.read<ApiService>(),
-            ctx.read<ThresholdsProvider>(),
-          ),
+          create: (ctx) => DashboardProvider(ctx.read<ApiService>()),
         ),
         ChangeNotifierProvider(
           create: (ctx) => InsightsProvider(ctx.read<ApiService>()),
@@ -73,6 +72,7 @@ class SentryOpsApp extends StatelessWidget {
       title: 'SentryOps',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      navigatorKey: PushService.navigatorKey,
       initialRoute: '/',
       onGenerateRoute: (settings) {
         if (settings.name == '/') {
@@ -146,8 +146,12 @@ class _ShellState extends State<Shell> {
   }
 
   Future<void> _loadUser() async {
-    final user = await context.read<ApiService>().getUser();
+    final api = context.read<ApiService>();
+    final user = await api.getUser();
     if (mounted) setState(() => _user = user);
+    if (user != null) {
+      PushService.registerToken(api);
+    }
   }
 
   Future<void> _resendVerification() async {

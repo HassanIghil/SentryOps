@@ -2,6 +2,7 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../services/api_service.dart';
+import '../services/push_service.dart';
 import '../theme/app_theme.dart';
 import 'forgot_password_screen.dart';
 import 'two_factor_screen.dart';
@@ -60,6 +61,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       return;
     }
     if (result.success) {
+      await PushService.registerToken(api);
       Navigator.pushReplacementNamed(context, '/dashboard');
     } else {
       setState(() {

@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'dart:ui' show Color;
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 class NotificationEvent {
@@ -25,11 +28,33 @@ class NotificationService {
 
   static int _nextId = 0;
 
+  static const String channelId = 'sentryops_alerts';
+
   static Future<void> init() async {
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const ios = DarwinInitializationSettings();
     const settings = InitializationSettings(android: android, iOS: ios);
     await _plugin.initialize(settings);
+
+    final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    await androidPlugin?.requestNotificationsPermission();
+
+    // Channel must exist before FCM messages arrive; it carries the
+    // custom sound, vibration and LED color for all SentryOps alerts.
+    await androidPlugin?.createNotificationChannel(
+      AndroidNotificationChannel(
+        channelId,
+        'SentryOps Alerts',
+        description: 'Critical backup and server alerts',
+        importance: Importance.high,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound('sentryops_alert'),
+        enableVibration: true,
+        vibrationPattern: Int64List.fromList([0, 300, 200, 300]),
+        ledColor: const Color(0xFFD32F2F),
+      ),
+    );
   }
 
   static Future<void> showAlert({
@@ -38,15 +63,22 @@ class NotificationService {
     required String body,
     String type = 'alert',
   }) async {
-    const androidDetails = AndroidNotificationDetails(
-      'sentryops_alerts',
+    final androidDetails = AndroidNotificationDetails(
+      channelId,
       'SentryOps Alerts',
       channelDescription: 'Critical backup and server alerts',
       importance: Importance.high,
       priority: Priority.high,
+      color: const Color(0xFFD32F2F),
+      playSound: true,
+      sound: RawResourceAndroidNotificationSound('sentryops_alert'),
+      enableVibration: true,
+      vibrationPattern: Int64List.fromList([0, 300, 200, 300]),
+      category: AndroidNotificationCategory.alarm,
+      visibility: NotificationVisibility.public,
     );
     const iosDetails = DarwinNotificationDetails();
-    const details = NotificationDetails(android: androidDetails, iOS: iosDetails);
+    final details = NotificationDetails(android: androidDetails, iOS: iosDetails);
     await _plugin.show(id, title, body, details);
 
     _history.insert(0, NotificationEvent(

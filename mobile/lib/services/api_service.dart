@@ -242,6 +242,29 @@ class ApiService {
     _dio.options.headers.remove('Authorization');
   }
 
+  Future<void> registerDevice(String token, String platform) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      await _dio.post('$url/api/devices/register', data: {
+        'token': token,
+        'platform': platform,
+      });
+    } on DioException {
+      // Registration is best-effort; ignore failures.
+    }
+  }
+
+  Future<void> unregisterDevice(String token) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      await _dio.post('$url/api/devices/unregister', data: {'token': token});
+    } on DioException {
+      // Best-effort cleanup.
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getServers() async {
     await _sessionReady;
     final url = await baseUrl;

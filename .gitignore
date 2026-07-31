@@ -57,3 +57,13 @@ temp/
 # Model runtime copies (source of truth: ai-service/models/)
 artifacts/
 
+# Firebase / push notification secrets
+mobile/android/app/google-services.json
+backend/storage/app/*firebase*.json
+backend/storage/app/*service-account*.json
+TESTING_EFFICIENCY/dummy-service-account.json
+
+# Test artifacts
+*.apk
+
+
