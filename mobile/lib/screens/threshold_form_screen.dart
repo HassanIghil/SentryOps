@@ -14,14 +14,6 @@ class ThresholdFormScreen extends StatefulWidget {
   State<ThresholdFormScreen> createState() => _ThresholdFormScreenState();
 }
 
-String _presetValueText(Map<String, dynamic>? preset) {
-  final value = preset?['value'];
-  if (value == null) {
-    return '';
-  }
-  return value.toString();
-}
-
 String? _presetString(Map<String, dynamic>? preset, String key) {
   final value = preset?[key];
   if (value == null) {
@@ -44,13 +36,14 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
   late String _metric;
   late String _operator;
   late TextEditingController _valueController;
+  late String _unit;
   late bool _isActive;
   int? _selectedServerId;
 
   bool _saving = false;
 
   static const _metrics = [
-    {'value': 'volume_bytes', 'label': 'Backup Volume (Bytes)'},
+    {'value': 'volume_bytes', 'label': 'Backup Volume'},
     {'value': 'duration_seconds', 'label': 'Sync Duration (Seconds)'},
     {'value': 'disk_free_percent', 'label': 'Disk Free Space (%)'},
     {'value': 'failure_rate', 'label': 'Failure Rate (%)'},
@@ -64,6 +57,42 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
     {'value': 'eq', 'label': '=  Equal To'},
   ];
 
+  static const _units = [
+    {'value': 'B', 'label': 'Bytes'},
+    {'value': 'KB', 'label': 'KB'},
+    {'value': 'MB', 'label': 'MB'},
+    {'value': 'GB', 'label': 'GB'},
+    {'value': 'TB', 'label': 'TB'},
+  ];
+
+  static double _unitMultiplier(String unit) {
+    switch (unit) {
+      case 'KB':
+        return 1024;
+      case 'MB':
+        return 1024 * 1024;
+      case 'GB':
+        return 1024 * 1024 * 1024;
+      case 'TB':
+        return 1024 * 1024 * 1024 * 1024;
+      default:
+        return 1;
+    }
+  }
+
+  static String _pickUnit(double bytes) {
+    if (bytes >= 1024 * 1024 * 1024 * 1024) return 'TB';
+    if (bytes >= 1024 * 1024 * 1024) return 'GB';
+    if (bytes >= 1024 * 1024) return 'MB';
+    if (bytes >= 1024) return 'KB';
+    return 'B';
+  }
+
+  static String _formatNumber(double value) {
+    final text = value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2);
+    return text.replaceAll(RegExp(r'\.00$'), '');
+  }
+
   late final AnimationController _animController;
   late final Animation<double> _fadeAnimation;
   bool _hasAnimated = false;
@@ -75,9 +104,18 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
     final preset = widget.preset;
     _metric = t?.metric ?? _presetString(preset, 'metric') ?? 'volume_bytes';
     _operator = t?.operator ?? _presetString(preset, 'operator') ?? 'lt';
-    _valueController = TextEditingController(
-      text: t?.value.toString() ?? _presetValueText(preset),
-    );
+    final rawValue = t?.value ?? _presetString(preset, 'value');
+    _unit = 'GB';
+    if (_metric == 'volume_bytes' && rawValue != null) {
+      final bytes = num.tryParse(rawValue.toString())?.toDouble() ?? 0;
+      _unit = _pickUnit(bytes.abs());
+      final converted = bytes / _unitMultiplier(_unit);
+      _valueController = TextEditingController(text: _formatNumber(converted));
+    } else {
+      _valueController = TextEditingController(
+        text: rawValue?.toString() ?? '',
+      );
+    }
     _isActive = t?.isActive ?? true;
     _selectedServerId = t?.serverId ?? _presetInt(preset, 'server_id');
 
@@ -113,6 +151,23 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
     }
   }
 
+  Widget _bytesPreview(ThemeData theme) {
+    final parsed = double.tryParse(_valueController.text);
+    final rawBytes = parsed == null ? null : parsed * _unitMultiplier(_unit);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Text(
+        rawBytes == null
+            ? 'Stored as bytes on the server.'
+            : '= ${_formatNumber(rawBytes)} bytes (raw)',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: AppColors.secondary,
+          fontStyle: FontStyle.italic,
+        ),
+      ),
+    );
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedServerId == null) {
@@ -124,11 +179,15 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
 
     setState(() => _saving = true);
     final api = context.read<ApiService>();
+    var value = double.parse(_valueController.text);
+    if (_metric == 'volume_bytes') {
+      value = value * _unitMultiplier(_unit);
+    }
     final data = {
       'server_id': _selectedServerId,
       'metric': _metric,
       'operator': _operator,
-      'value': double.parse(_valueController.text),
+      'value': value,
       'is_active': _isActive,
     };
 
@@ -285,7 +344,14 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                                   child: Text(m['label']!),
                                 );
                               }).toList(),
-                              onChanged: _saving ? null : (v) => setState(() => _metric = v!),
+                              onChanged: _saving ? null : (v) {
+                                setState(() {
+                                  _metric = v!;
+                                  if (_metric == 'volume_bytes') {
+                                    _unit = 'GB';
+                                  }
+                                });
+                              },
                             ),
                             const SizedBox(height: 20),
                             Text(
@@ -324,31 +390,71 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                               ),
                             ),
                             const SizedBox(height: 8),
-                            TextFormField(
-                              controller: _valueController,
-                              enabled: !_saving,
-                              decoration: InputDecoration(
-                                prefixIcon: const Icon(Icons.edit),
-                                hintText: 'Enter numerical threshold value',
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(16),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _valueController,
+                                    enabled: !_saving,
+                                    decoration: InputDecoration(
+                                      prefixIcon: const Icon(Icons.edit),
+                                      hintText: 'Enter numerical threshold value',
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 12,
+                                      ),
+                                    ),
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    validator: (v) {
+                                      if (v == null || v.isEmpty) {
+                                        return 'Required';
+                                      }
+                                      if (double.tryParse(v) == null) {
+                                        return 'Must be a valid number';
+                                      }
+                                      if (double.tryParse(v)! < 0) {
+                                        return 'Must be zero or greater';
+                                      }
+                                      return null;
+                                    },
+                                  ),
                                 ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                              ),
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              validator: (v) {
-                                if (v == null || v.isEmpty) {
-                                  return 'Required';
-                                }
-                                if (double.tryParse(v) == null) {
-                                  return 'Must be a valid number';
-                                }
-                                return null;
-                              },
+                                if (_metric == 'volume_bytes') ...[
+                                  const SizedBox(width: 10),
+                                  SizedBox(
+                                    width: 110,
+                                    child: DropdownButtonFormField<String>(
+                                      value: _unit,
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                        border: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(16),
+                                        ),
+                                        contentPadding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 12,
+                                        ),
+                                      ),
+                                      items: _units.map((u) {
+                                        return DropdownMenuItem<String>(
+                                          value: u['value'],
+                                          child: Text(u['label']!),
+                                        );
+                                      }).toList(),
+                                      onChanged: _saving ? null : (v) => setState(() => _unit = v!),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
+                            if (_metric == 'volume_bytes') ...[
+                              const SizedBox(height: 8),
+                              _bytesPreview(theme),
+                            ],
                             const SizedBox(height: 20),
                             Container(
                               decoration: BoxDecoration(

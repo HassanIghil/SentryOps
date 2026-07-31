@@ -226,10 +226,35 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
 
                         double displayVal =
                             value.toDouble();
+                        String sizeUnit = unit;
                         if (metric ==
                             'volume_bytes') {
-                          displayVal =
-                              displayVal / 1e9;
+                          if (displayVal >=
+                              1024 * 1024 * 1024 * 1024) {
+                            displayVal =
+                                displayVal /
+                                    (1024 * 1024 * 1024 * 1024);
+                            sizeUnit = 'TB';
+                          } else if (displayVal >=
+                              1024 * 1024 * 1024) {
+                            displayVal =
+                                displayVal /
+                                    (1024 * 1024 * 1024);
+                            sizeUnit = 'GB';
+                          } else if (displayVal >=
+                              1024 * 1024) {
+                            displayVal =
+                                displayVal /
+                                    (1024 * 1024);
+                            sizeUnit = 'MB';
+                          } else if (displayVal >=
+                              1024) {
+                            displayVal =
+                                displayVal / 1024;
+                            sizeUnit = 'KB';
+                          } else {
+                            sizeUnit = 'B';
+                          }
                         }
 
                         final accentColor = isAi
@@ -419,7 +444,7 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
                                             const SizedBox(
                                                 height: 8),
                                             Text(
-                                              'Alert if $metricLabel is $opLabel ${displayVal.toStringAsFixed(1)} $unit',
+                                              'Alert if $metricLabel is $opLabel ${displayVal.toStringAsFixed(1)} $sizeUnit',
                                               style:
                                                   GoogleFonts.inter(
                                                 fontWeight:

@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'api_service.dart';
@@ -12,9 +13,13 @@ class PushService {
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
 
+  static bool get _supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
   /// Initialize Firebase + FCM and wire message handlers.
   /// Call once at app startup, before runApp.
+  /// No-op on web (FCM is a native-mobile channel).
   static Future<void> init() async {
+    if (!_supported) return;
     await Firebase.initializeApp();
     _messaging = FirebaseMessaging.instance;
 
@@ -31,6 +36,7 @@ class PushService {
 
   /// Send the device FCM token to the backend so pushes can target this phone.
   static Future<void> registerToken(ApiService api) async {
+    if (!_supported) return;
     final token = await _currentToken();
     if (token == null) return;
     await api.registerDevice(token, Platform.isIOS ? 'ios' : 'android');
@@ -38,6 +44,7 @@ class PushService {
 
   /// Remove this device from the backend (call on logout).
   static Future<void> unregisterToken(ApiService api) async {
+    if (!_supported) return;
     final token = await _currentToken();
     if (token == null) return;
     await api.unregisterDevice(token);

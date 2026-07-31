@@ -65,14 +65,39 @@ def query_db(sql_mysql: str, sql_sqlite: str, params: list) -> list[dict]:
         conn.close()
 
 
+def fetch_disk_capacity() -> dict[int, dict]:
+    """Return a map of server_id -> {total_bytes, used_bytes} from servers."""
+    sql_mysql = """
+        SELECT id, COALESCE(disk_total_bytes, 0) AS total_bytes,
+               COALESCE(disk_used_bytes, 0) AS used_bytes
+        FROM servers
+    """
+    sql_sqlite = """
+        SELECT id, COALESCE(disk_total_bytes, 0) AS total_bytes,
+               COALESCE(disk_used_bytes, 0) AS used_bytes
+        FROM servers
+    """
+    try:
+        rows = query_db(sql_mysql, sql_sqlite, [])
+        return {
+            int(row["id"]): {
+                "total_bytes": int(row["total_bytes"]),
+                "used_bytes": int(row["used_bytes"]),
+            }
+            for row in rows
+        }
+    except Exception:
+        return {}
+
+
 def fetch_anomaly_whitelist(server_id: int | None = None) -> list[dict]:
     """Read whitelist patterns from the anomaly_whitelist table."""
     sql_mysql = """
-        SELECT id, server_id, metric, pattern, created_at
+        SELECT id, server_id, metric, operator, value, reason, created_at
         FROM anomaly_whitelist
     """
     sql_sqlite = """
-        SELECT id, server_id, metric, pattern, created_at
+        SELECT id, server_id, metric, operator, value, reason, created_at
         FROM anomaly_whitelist
     """
     params: list = []

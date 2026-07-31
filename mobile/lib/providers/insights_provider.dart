@@ -55,12 +55,13 @@ class InsightsProvider extends ChangeNotifier {
     return ok;
   }
 
-  Future<void> ignoreRecommendation(String id) async {
+  Future<bool> ignoreRecommendation(String id) async {
     final ok = await _api.ignoreRecommendation(id);
     if (ok) {
       _markActionStatus(id, 'ignored');
       notifyListeners();
     }
+    return ok;
   }
 
   Future<void> rateRecommendation(

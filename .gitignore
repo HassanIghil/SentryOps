@@ -65,5 +65,5 @@ TESTING_EFFICIENCY/dummy-service-account.json
 
 # Test artifacts
 *.apk
-
+TESTING_EFFICIENCY/
 

@@ -47,21 +47,26 @@ class AiRecommendationController extends Controller
                     ->where('metric', $metric)
                     ->exists();
 
-                if ($exists) {
-                    return response()->json([
-                        'message' => 'An alert threshold for this metric already exists on this server.',
-                    ], 409);
+                if (! $exists) {
+                    AlertThreshold::create([
+                        'server_id' => $recommendation->server_id,
+                        'metric' => $metadata['metric'] ?? 'unknown',
+                        'operator' => $metadata['operator'] ?? 'gt',
+                        'value' => $metadata['value'] ?? 0,
+                        'ai_recommended' => true,
+                        'is_active' => true,
+                    ]);
                 }
+            } else {
+                AlertThreshold::create([
+                    'server_id' => $recommendation->server_id,
+                    'metric' => 'unknown',
+                    'operator' => 'gt',
+                    'value' => 0,
+                    'ai_recommended' => true,
+                    'is_active' => true,
+                ]);
             }
-
-            AlertThreshold::create([
-                'server_id' => $recommendation->server_id,
-                'metric' => $metadata['metric'] ?? 'unknown',
-                'operator' => $metadata['operator'] ?? 'gt',
-                'value' => $metadata['value'] ?? 0,
-                'ai_recommended' => true,
-                'is_active' => true,
-            ]);
         }
 
         $recommendation->update([

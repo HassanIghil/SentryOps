@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.db import (
     fetch_anomaly_whitelist,
     fetch_daily_volumes,
+    fetch_disk_capacity,
     fetch_recommendation_statuses,
     fetch_sync_logs,
     sync_recommendations_to_db,
@@ -99,7 +100,7 @@ def forecast(
     return {
         "horizon_days": get_settings().forecast_horizon_days,
         "volume_forecast": forecast_volume(daily),
-        "disk_usage_projection": forecast_disk_usage(daily),
+        "disk_usage_projection": forecast_disk_usage(daily, fetch_disk_capacity()),
     }
 
 
@@ -161,7 +162,7 @@ def summary(
     raw_anomalies = detect_anomalies(logs, whitelist=whitelist)
     grouped_anomalies = group_anomalies(raw_anomalies)
     volume_forecast = forecast_volume(daily)
-    disk_usage_projection = forecast_disk_usage(daily)
+    disk_usage_projection = forecast_disk_usage(daily, fetch_disk_capacity())
     threshold_suggestions = suggest_thresholds(logs)
     failure_risk = predict_failure_risk(logs)
     predictive_alerts = predict_impending_failure(logs)

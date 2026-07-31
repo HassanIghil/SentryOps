@@ -20,7 +20,6 @@ class _InsightsScreenState extends State<InsightsScreen>
   late final AnimationController _controller;
   late final Animation<double> _fade;
   final Set<String> _busy = <String>{};
-  final Set<String> _suppressedServerKeys = <String>{};
   final Set<String> _suppressedAnomalyKeys = <String>{};
   final Set<int> _expandedAnomalies = <int>{};
 
@@ -509,7 +508,7 @@ class _InsightsScreenState extends State<InsightsScreen>
           const SizedBox(height: 12),
           if (_appliedStatus(server) == 'applied')
             _badge('Applied', AppColors.success)
-          else if (_suppressedServerKeys.contains(key))
+          else if (_appliedStatus(server) == 'ignored')
             _badge('Suppressed', AppColors.error)
           else
             Wrap(
@@ -533,7 +532,10 @@ class _InsightsScreenState extends State<InsightsScreen>
                   label: const Text('Apply Alert'),
                 ),
                 OutlinedButton(
-                  onPressed: () => _showSuppressSheet(server),
+                  onPressed:
+                      _busy.contains(key)
+                          ? null
+                          : () => _suppressAlert(server),
                   child: const Text('Suppress'),
                 ),
                 TextButton(
@@ -587,14 +589,20 @@ class _InsightsScreenState extends State<InsightsScreen>
             style: GoogleFonts.inter(color: AppColors.secondary),
           ),
           const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton.icon(
-              onPressed: () => _openThreshold(suggestion),
-              icon: const Icon(Icons.add, size: 16),
-              label: const Text('Create Rule'),
+          if (_string(suggestion['status'], 'pending') == 'applied')
+            Align(
+              alignment: Alignment.centerRight,
+              child: _badge('Applied', AppColors.success),
+            )
+          else
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: () => _openThreshold(suggestion),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Create Rule'),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -903,6 +911,36 @@ class _InsightsScreenState extends State<InsightsScreen>
     return 'pending';
   }
 
+  Future<void> _suppressAlert(Map<String, dynamic> server) async {
+    final id = _int(server['server_id']);
+    final key = 'server-$id';
+    final suggestions = _list(
+      context.read<InsightsProvider>().data['threshold_suggestions'],
+    );
+    Map<String, dynamic>? suggestion;
+    for (final candidate in suggestions) {
+      if (_int(candidate['server_id']) == id) {
+        suggestion = candidate;
+        break;
+      }
+    }
+    final recId = _string(suggestion?['recommendation_id'], '');
+    if (recId.isEmpty) {
+      _snack('No recommendation is available to suppress.');
+      return;
+    }
+    setState(() => _busy.add(key));
+    try {
+      final provider = context.read<InsightsProvider>();
+      final ok = await provider.ignoreRecommendation(recId);
+      if (mounted) {
+        _snack(ok ? 'Recommendation suppressed.' : 'Could not suppress.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove(key));
+    }
+  }
+
   Future<void> _createAlert(Map<String, dynamic> server) async {
     final id = _int(server['server_id']);
     final key = 'server-$id';
@@ -941,16 +979,25 @@ class _InsightsScreenState extends State<InsightsScreen>
     }
   }
 
-  void _openThreshold(Map<String, dynamic> item) => Navigator.pushNamed(
-    context,
-    '/thresholds/new',
-    arguments: {
-      'server_id': _int(item['server_id']),
-      'metric': item['metric'],
-      'operator': item['operator'],
-      'value': item['value'],
-    },
-  );
+  Future<void> _openThreshold(Map<String, dynamic> item) async {
+    final created = await Navigator.pushNamed(
+      context,
+      '/thresholds/new',
+      arguments: {
+        'server_id': _int(item['server_id']),
+        'metric': item['metric'],
+        'operator': item['operator'],
+        'value': item['value'],
+        'recommendation_id': item['recommendation_id'],
+      },
+    );
+    final recId = _string(item['recommendation_id'], '');
+    if (created == true && recId.isNotEmpty && mounted) {
+      await context
+          .read<InsightsProvider>()
+          .applyRecommendation(recId, item);
+    }
+  }
 
   void _openDetails(Map<String, dynamic> item) {
     final id = _int(item['server_id']);
@@ -1029,7 +1076,6 @@ class _InsightsScreenState extends State<InsightsScreen>
         if (mounted) {
           setState(() {
             final key = '${item['server_id']}_${item['metric']}';
-            _suppressedServerKeys.add('server-${item['server_id']}');
             _suppressedAnomalyKeys.add(key);
           });
           _snack('Signal suppressed successfully.');

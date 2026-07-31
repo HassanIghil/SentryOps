@@ -74,6 +74,12 @@ def test_forecast_disk_usage_has_slope():
     result = forecast_disk_usage(daily)
     assert len(result) == 1
     assert "trend_slope_per_day" in result[0]
+    assert "usage_percent" in result[0]
+    assert "current_usage_percent" in result[0]
+
+    with_capacity = forecast_disk_usage(daily, {1: {"total_bytes": 10_000_000_000, "used_bytes": 5_000_000_000}})
+    assert with_capacity[0]["usage_percent"] is not None
+    assert 0 <= with_capacity[0]["usage_percent"] <= 100
 
 
 def test_suggest_thresholds_returns_volume_and_duration():

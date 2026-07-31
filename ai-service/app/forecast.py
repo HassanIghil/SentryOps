@@ -68,13 +68,18 @@ def forecast_volume(daily: pd.DataFrame) -> list[dict]:
     return forecasts
 
 
-def forecast_disk_usage(daily: pd.DataFrame) -> list[dict]:
+def forecast_disk_usage(
+    daily: pd.DataFrame,
+    capacity: dict[int, dict] | None = None,
+) -> list[dict]:
     """Estimate when disk usage will cross common thresholds (simple linear trend).
 
-    Uses cumulative volume as a proxy for growth pressure when disk telemetry
-    is unavailable. Returns projected cumulative volume per server.
+    Uses the servers table disk telemetry (used/total) as the baseline and
+    cumulative backup volume growth as the daily growth proxy. Returns the
+    projected usage per server, including a usage_percent for the UI.
     """
     s = get_settings()
+    capacity = capacity or {}
     if daily.empty:
         return []
 
@@ -86,14 +91,29 @@ def forecast_disk_usage(daily: pd.DataFrame) -> list[dict]:
             continue
         hostname = group["hostname"].iloc[0]
         slope = (series.iloc[-1] - series.iloc[0]) / len(series)
-        projected = float(series.iloc[-1] + slope * s.forecast_horizon_days)
+        projected_volume = float(series.iloc[-1] + slope * s.forecast_horizon_days)
+
+        cap = capacity.get(int(server_id), {})
+        total_bytes = float(cap.get("total_bytes", 0))
+        used_bytes = float(cap.get("used_bytes", 0))
+
+        current_usage = used_bytes if used_bytes > 0 else float(series.iloc[-1])
+        projected_usage = used_bytes if used_bytes > 0 else projected_volume
+        if used_bytes > 0:
+            projected_usage += max(0.0, projected_volume - float(series.iloc[-1]))
+
+        current_percent = (current_usage / total_bytes * 100) if total_bytes > 0 else None
+        projected_percent = (projected_usage / total_bytes * 100) if total_bytes > 0 else None
+
         result.append(
             {
                 "server_id": int(server_id),
                 "hostname": hostname,
                 "current_cumulative_bytes": int(series.iloc[-1]),
-                "projected_cumulative_bytes": int(projected),
+                "projected_cumulative_bytes": int(projected_volume),
                 "trend_slope_per_day": round(float(slope), 2),
+                "usage_percent": round(projected_percent, 1) if projected_percent is not None else None,
+                "current_usage_percent": round(current_percent, 1) if current_percent is not None else None,
             }
         )
     return result
