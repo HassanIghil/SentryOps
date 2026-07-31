@@ -76,7 +76,7 @@
       MODEL_PATH: /models/failure_logistic.joblib
     volumes:
       - ./backend:/backend
-      - ./artifacts:/models:ro
+      - ./ai-service/models:/models:ro
     ports:
       - "8001:8001"
 

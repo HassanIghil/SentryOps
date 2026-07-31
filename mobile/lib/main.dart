@@ -35,13 +35,13 @@ void main() async {
           create: (ctx) => ServersProvider(ctx.read<ApiService>()),
         ),
         ChangeNotifierProvider(
+          create: (ctx) => ThresholdsProvider(ctx.read<ApiService>()),
+        ),
+        ChangeNotifierProvider(
           create: (ctx) => DashboardProvider(
             ctx.read<ApiService>(),
             ctx.read<ThresholdsProvider>(),
           ),
-        ),
-        ChangeNotifierProvider(
-          create: (ctx) => ThresholdsProvider(ctx.read<ApiService>()),
         ),
         ChangeNotifierProvider(
           create: (ctx) => InsightsProvider(ctx.read<ApiService>()),

@@ -22,6 +22,8 @@ class DatabaseSeeder extends Seeder
             'password' => bcrypt('Hassan123'),
         ]);
 
-        $this->call(AiRecommendationSeeder::class);
+        if (app()->environment(['local', 'testing'])) {
+            $this->call(AiRecommendationSeeder::class);
+        }
     }
 }

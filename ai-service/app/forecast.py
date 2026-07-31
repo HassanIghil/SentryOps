@@ -39,8 +39,7 @@ def forecast_volume(daily: pd.DataFrame) -> list[dict]:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", category=Warning)
                 fitted = model.fit()
-            horizon = s.forecast_horizon_days
-            future = fitted.forecast(horizon)
+            future = fitted.forecast(s.forecast_horizon_days)
         except Exception:
             # Fall back to simple linear regression if model fails to converge.
             import numpy as np
@@ -48,9 +47,11 @@ def forecast_volume(daily: pd.DataFrame) -> list[dict]:
             slope, intercept = np.polyfit(x, series.values, 1)
             last_day = series.index.max()
             future_idx = pd.date_range(
-                start=last_day + pd.Timedelta(days=1), periods=horizon, freq="D"
+                start=last_day + pd.Timedelta(days=1),
+                periods=s.forecast_horizon_days,
+                freq="D"
             )
-            future_vals = [intercept + slope * (len(series) + i) for i in range(horizon)]
+            future_vals = [intercept + slope * (len(series) + i) for i in range(s.forecast_horizon_days)]
             future = pd.Series(future_vals, index=future_idx)
 
         hostname = group["hostname"].iloc[0]

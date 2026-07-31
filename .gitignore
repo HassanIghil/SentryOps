@@ -54,3 +54,6 @@ temp/
 
 # OS-specific
 *.lnk
+# Model runtime copies (source of truth: ai-service/models/)
+artifacts/
+

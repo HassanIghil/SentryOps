@@ -294,7 +294,7 @@ class ApiService {
   // AI insights service (separate port)
   Future<String> get _aiBaseUrl async {
     final base = await baseUrl;
-    return base.replaceFirst(':8080', ':8001');
+    return base.replaceFirst(RegExp(r':\d+'), ':8001');
   }
 
   Future<Map<String, dynamic>> getAiSummary({int days = 30}) async {
