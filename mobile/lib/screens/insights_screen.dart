@@ -7,6 +7,7 @@ import '../providers/insights_provider.dart';
 import '../providers/servers_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/format.dart';
 
 class InsightsScreen extends StatefulWidget {
   const InsightsScreen({super.key});
@@ -689,7 +690,7 @@ class _InsightsScreenState extends State<InsightsScreen>
     List<Map<String, dynamic>> forecast,
     List<Map<String, dynamic>> projections,
   ) {
-    final values =
+    final rawValues =
         forecast
             .map(
               (item) =>
@@ -699,7 +700,7 @@ class _InsightsScreenState extends State<InsightsScreen>
     final disk =
         projections.isNotEmpty ? _double(projections.last['usage_percent']) : 0;
 
-    if (values.isEmpty && projections.isEmpty) {
+    if (rawValues.isEmpty && projections.isEmpty) {
       return _emptyState(
         'Forecast needs more telemetry',
         Icons.auto_graph,
@@ -708,8 +709,10 @@ class _InsightsScreenState extends State<InsightsScreen>
     }
 
     final maxValue =
-        values.isEmpty ? 1.0 : values.reduce((a, b) => a > b ? a : b);
-    final maxY = maxValue <= 0 ? 1.0 : maxValue * 1.2;
+        rawValues.isEmpty ? 1.0 : rawValues.reduce((a, b) => a > b ? a : b);
+    final (divisor, unit) = pickBytesUnit(maxValue);
+    final values = rawValues.map((v) => v / divisor).toList();
+    final maxY = maxValue <= 0 ? 1.0 : maxValue / divisor * 1.2;
 
     return Column(
       children: [
@@ -728,7 +731,7 @@ class _InsightsScreenState extends State<InsightsScreen>
                   top: 0,
                   right: 4,
                   child: Text(
-                    '${maxValue.toStringAsFixed(0)} GB',
+                    '${(maxValue / divisor).toStringAsFixed(0)} $unit',
                     style: GoogleFonts.inter(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,

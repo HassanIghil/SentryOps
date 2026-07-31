@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import '../services/api_service.dart';
+import '../utils/format.dart';
 
 /// Holds the aggregate dashboard stats (sync-run totals + volume history)
 /// separately from the server list. The servers themselves live in
@@ -41,26 +42,31 @@ class DashboardProvider extends ChangeNotifier {
       final stats = await _api.getStats(days: 7);
       final daily = (stats['daily'] as List?) ?? [];
       final recentRuns = (stats['recent_runs'] as List?) ?? [];
-      final points = <FlSpot>[];
-      var caption = '7 days, GB';
+      final rawVolumes = <double>[];
       if (daily.length >= 2) {
         final orderedDaily = daily.reversed.toList();
         for (var i = 0; i < orderedDaily.length; i++) {
-          final vol = _asDouble(orderedDaily[i]['total_volume']);
-          points.add(FlSpot(i.toDouble(), vol / 1e9));
+          rawVolumes.add(_asDouble(orderedDaily[i]['total_volume']));
         }
       } else {
         final runs = recentRuns.take(30).toList();
-        caption = 'recent runs, GB';
         for (var i = 0; i < runs.length; i++) {
-          final vol = _asDouble(runs[i]['volume_copied_bytes']);
-          points.add(FlSpot(i.toDouble(), vol / 1e9));
+          rawVolumes.add(_asDouble(runs[i]['volume_copied_bytes']));
         }
       }
 
+      final maxVol = rawVolumes.fold<double>(0, (a, b) => a > b ? a : b);
+      final (divisor, unit) = pickBytesUnit(maxVol);
+      final rangeLabel = daily.length >= 2 ? '7 days' : 'recent runs';
+      final points = rawVolumes
+          .asMap()
+          .entries
+          .map((e) => FlSpot(e.key.toDouble(), e.value / divisor))
+          .toList();
+
       _stats = stats;
       _volumePoints = points;
-      _volumeCaption = caption;
+      _volumeCaption = '$rangeLabel, $unit';
       _hasLoadedOnce = true;
       _error = null;
     } catch (e) {

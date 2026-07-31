@@ -7,6 +7,7 @@ import '../models/server.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/servers_provider.dart';
 import '../theme/app_theme.dart';
+import '../utils/format.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -146,7 +147,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                     _sectionTitle('Backup Volume History',
                         trailing: volumeCaption),
                     const SizedBox(height: 16),
-                    _volumeChart(volumePoints),
+                    _volumeChart(
+                      volumePoints,
+                      volumeCaption.split(', ').last,
+                    ),
                     const SizedBox(height: 20),
                   ],
                 ),
@@ -217,7 +221,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         Expanded(
             child: _statCard(
                 'Copied',
-                '${(volBytes / 1e9).toStringAsFixed(1)}G',
+                formatBytes(volBytes),
                 Icons.storage_outlined,
                 AppColors.tertiary)),
       ],
@@ -254,12 +258,16 @@ class _DashboardScreenState extends State<DashboardScreen>
             child: Icon(icon, color: color, size: 20),
           ),
           const SizedBox(height: 12),
-          Text(
-            value,
-            style: GoogleFonts.inter(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: color),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: GoogleFonts.inter(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: color),
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -410,7 +418,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                       if (s.diskTotalBytes != null &&
                           s.diskUsedBytes != null)
                         Text(
-                          '${(s.diskUsedBytes! / 1e9).toStringAsFixed(0)}G/${(s.diskTotalBytes! / 1e9).toStringAsFixed(0)}G\n${(s.copiedBytes / 1e9).toStringAsFixed(0)}G copied',
+                          '${formatBytes(s.diskUsedBytes!)}/${formatBytes(s.diskTotalBytes!)}\n${formatBytes(s.copiedBytes)} copied',
                           style: GoogleFonts.inter(
                               color: AppColors.outline,
                               fontSize: 11,
@@ -427,7 +435,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  Widget _volumeChart(List<FlSpot> volumePoints) {
+  Widget _volumeChart(List<FlSpot> volumePoints, String unit) {
     if (volumePoints.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(24),
@@ -510,7 +518,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                   reservedSize: 32,
                   getTitlesWidget: (val, meta) {
                     return Text(
-                      '${val.toInt()}G',
+                      '${val.toInt()}$unit',
                       style: GoogleFonts.inter(
                           color: AppColors.outline,
                           fontSize: 10),

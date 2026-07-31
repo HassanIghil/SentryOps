@@ -6,6 +6,7 @@ import '../models/server.dart';
 import '../models/sync_log.dart';
 import '../providers/server_logs_provider.dart';
 import '../theme/app_theme.dart';
+import '../utils/format.dart';
 
 class ServerDetailScreen extends StatefulWidget {
   const ServerDetailScreen({super.key, required this.server});
@@ -245,10 +246,10 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
     final pct =
         diskRatio != null ? (diskRatio * 100).toStringAsFixed(0) : '--';
     final used = s.diskUsedBytes != null
-        ? '${(s.diskUsedBytes! / 1e9).toStringAsFixed(1)} GB'
+        ? formatBytes(s.diskUsedBytes!)
         : '--';
     final total = s.diskTotalBytes != null
-        ? '${(s.diskTotalBytes! / 1e9).toStringAsFixed(1)} GB'
+        ? formatBytes(s.diskTotalBytes!)
         : '--';
 
     return Container(
@@ -473,11 +474,17 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
   }
 
   Widget _historyChart(List<SyncLog> syncLogs) {
-    final points = <FlSpot>[];
-    for (var i = 0; i < syncLogs.length && i < 14; i++) {
-      final vol = syncLogs[i].volumeCopiedBytes / 1e9;
-      points.add(FlSpot(i.toDouble(), vol));
-    }
+    final rawVolumes = syncLogs
+        .take(14)
+        .map((e) => e.volumeCopiedBytes.toDouble())
+        .toList();
+    final maxVol = rawVolumes.fold<double>(0, (a, b) => a > b ? a : b);
+    final (divisor, unit) = pickBytesUnit(maxVol);
+    final points = rawVolumes
+        .asMap()
+        .entries
+        .map((e) => FlSpot(e.key.toDouble(), e.value / divisor))
+        .toList();
     if (points.isEmpty) return const SizedBox.shrink();
     final maxY = points.map((e) => e.y).reduce((a, b) => a > b ? a : b);
 
@@ -511,7 +518,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
                     letterSpacing: -0.3),
               ),
               Text(
-                'GB',
+                unit,
                 style: GoogleFonts.inter(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -720,7 +727,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
                           CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${(log.volumeCopiedBytes / 1e9).toStringAsFixed(2)} GB transferred',
+                          '${formatBytes(log.volumeCopiedBytes)} transferred',
                           style: GoogleFonts.inter(
                               fontSize: 14,
                               fontWeight:
