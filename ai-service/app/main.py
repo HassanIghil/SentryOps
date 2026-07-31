@@ -11,7 +11,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.anomaly import detect_anomalies, group_anomalies
 from app.cache import cached, invalidate
 from app.config import get_settings
-from app.db import fetch_anomaly_whitelist, fetch_daily_volumes, fetch_sync_logs, sync_recommendations_to_db
+from app.db import (
+    fetch_anomaly_whitelist,
+    fetch_daily_volumes,
+    fetch_recommendation_statuses,
+    fetch_sync_logs,
+    sync_recommendations_to_db,
+)
 from app.forecast import forecast_disk_usage, forecast_volume
 from app.predictive import predict_impending_failure
 from app.predictor import load_artifact, predict_failure_risk
@@ -195,13 +201,27 @@ def summary(
     for pw in peer_warnings:
         all_recs.append({**pw, "recommendation_type": "peer_warning"})
     sync_recommendations_to_db(all_recs)
+    statuses = fetch_recommendation_statuses()
+
+    def _attach_status(rec: dict) -> dict:
+        rid = rec.get("recommendation_id")
+        return {**rec, "status": statuses.get(str(rid), "pending")} if rid else rec
+
+    threshold_suggestions = [_attach_status(t) for t in threshold_suggestions]
+    predictive_alerts = [_attach_status(pa) for pa in predictive_alerts]
+    peer_warnings = [_attach_status(pw) for pw in peer_warnings]
+    server_insights = [_attach_status(s_) for s_ in server_insights]
+    for s_ in server_insights:
+        actions = s_.get("recommended_actions", [])
+        s_["recommended_actions"] = [_attach_status(a) for a in actions]
+    top_actions = [_attach_status(a) for a in _build_top_actions(server_insights)]
 
     s = get_settings()
     return {
         "generated_at": datetime.now(UTC).isoformat(),
         "summary": summary_card,
         "priority_servers": server_insights[:5],
-        "top_actions": _build_top_actions(server_insights),
+        "top_actions": top_actions,
         "anomalies": grouped_anomalies,
         "volume_forecast": volume_forecast,
         "disk_usage_projection": disk_usage_projection,

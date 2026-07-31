@@ -43,7 +43,7 @@ class InsightsProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> applyRecommendation(
+  Future<bool> applyRecommendation(
     String id,
     Map<String, dynamic> recommendation,
   ) async {
@@ -52,6 +52,7 @@ class InsightsProvider extends ChangeNotifier {
       _markActionStatus(id, 'applied');
       notifyListeners();
     }
+    return ok;
   }
 
   Future<void> ignoreRecommendation(String id) async {
@@ -77,18 +78,35 @@ class InsightsProvider extends ChangeNotifier {
   }
 
   void _markActionStatus(String id, String status) {
+    void markInList(dynamic list) {
+      if (list is! List) return;
+      for (var i = 0; i < list.length; i++) {
+        final item = list[i];
+        if (item is Map && item['recommendation_id']?.toString() == id) {
+          list[i] = {...item, 'status': status};
+        }
+      }
+    }
+
+    markInList(_data['threshold_suggestions']);
+    markInList(_data['top_actions']);
+    markInList(_data['predictive_alerts']);
+    markInList(_data['peer_warnings']);
+
     final priorityServers = _data['priority_servers'];
     if (priorityServers is List) {
       for (var i = 0; i < priorityServers.length; i++) {
         final server = priorityServers[i];
-        if (server is Map) {
-          final actions = server['recommended_actions'];
-          if (actions is List) {
-            for (var j = 0; j < actions.length; j++) {
-              final action = actions[j];
-              if (action is Map && action['id']?.toString() == id) {
-                actions[j] = {...action, 'status': status};
-              }
+        if (server is Map && server['recommendation_id']?.toString() == id) {
+          priorityServers[i] = {...server, 'status': status};
+        }
+        final actions = server is Map ? server['recommended_actions'] : null;
+        if (actions is List) {
+          for (var j = 0; j < actions.length; j++) {
+            final action = actions[j];
+            if (action is Map &&
+                action['recommendation_id']?.toString() == id) {
+              actions[j] = {...action, 'status': status};
             }
           }
         }

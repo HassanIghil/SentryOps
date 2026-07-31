@@ -20,7 +20,6 @@ class _InsightsScreenState extends State<InsightsScreen>
   late final AnimationController _controller;
   late final Animation<double> _fade;
   final Set<String> _busy = <String>{};
-  final Set<String> _appliedServerKeys = <String>{};
   final Set<String> _suppressedServerKeys = <String>{};
   final Set<String> _suppressedAnomalyKeys = <String>{};
   final Set<int> _expandedAnomalies = <int>{};
@@ -508,7 +507,7 @@ class _InsightsScreenState extends State<InsightsScreen>
             ),
           ],
           const SizedBox(height: 12),
-          if (_appliedServerKeys.contains(key))
+          if (_appliedStatus(server) == 'applied')
             _badge('Applied', AppColors.success)
           else if (_suppressedServerKeys.contains(key))
             _badge('Suppressed', AppColors.error)
@@ -891,6 +890,19 @@ class _InsightsScreenState extends State<InsightsScreen>
     ),
   );
 
+  String _appliedStatus(Map<String, dynamic> server) {
+    final id = _int(server['server_id']);
+    final suggestions = _list(
+      context.read<InsightsProvider>().data['threshold_suggestions'],
+    );
+    for (final suggestion in suggestions) {
+      if (_int(suggestion['server_id']) == id) {
+        return _string(suggestion['status'], 'pending');
+      }
+    }
+    return 'pending';
+  }
+
   Future<void> _createAlert(Map<String, dynamic> server) async {
     final id = _int(server['server_id']);
     final key = 'server-$id';
@@ -910,20 +922,17 @@ class _InsightsScreenState extends State<InsightsScreen>
     }
     setState(() => _busy.add(key));
     try {
-      final api = context.read<ApiService>();
-      await api.applyRecommendation(
+      final provider = context.read<InsightsProvider>();
+      final ok = await provider.applyRecommendation(
         _string(suggestion['recommendation_id'], 'server-$id'),
+        suggestion,
       );
-      await api.createThreshold({
-        'server_id': id,
-        'metric': suggestion['metric'],
-        'operator': suggestion['operator'],
-        'value': suggestion['value'],
-        'title': 'AI: ${suggestion['metric']} ${suggestion['operator']} ${suggestion['value']}',
-      });
       if (mounted) {
-        setState(() => _appliedServerKeys.add(key));
-        _snack('Alert rule created successfully.');
+        _snack(
+          ok
+              ? 'Alert rule created successfully.'
+              : 'Could not create alert. It may already be applied.',
+        );
       }
     } catch (error) {
       if (mounted) _snack('Could not create alert: $error');

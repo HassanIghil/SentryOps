@@ -173,6 +173,25 @@ def fetch_daily_volumes(server_id: int | None = None, days: int = 90) -> pd.Data
     return df
 
 
+def fetch_recommendation_statuses() -> dict[str, str]:
+    """Return a map of recommendation_hash -> status from ai_recommendations."""
+    sql_mysql = """
+        SELECT recommendation_hash, status
+        FROM ai_recommendations
+        WHERE status IN ('applied', 'ignored')
+    """
+    sql_sqlite = """
+        SELECT recommendation_hash, status
+        FROM ai_recommendations
+        WHERE status IN ('applied', 'ignored')
+    """
+    try:
+        rows = query_db(sql_mysql, sql_sqlite, [])
+        return {str(row["recommendation_hash"]): str(row["status"]) for row in rows}
+    except Exception:
+        return {}
+
+
 def sync_recommendations_to_db(recommendations: list[dict]) -> None:
     """Upsert recommendations into ai_recommendations table."""
     import logging
