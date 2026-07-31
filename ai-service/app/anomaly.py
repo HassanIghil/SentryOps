@@ -37,11 +37,14 @@ def detect_anomalies(logs: pd.DataFrame, whitelist: list[dict] | None = None) ->
         return []
 
     df = logs.copy()
+    for col in _FEATURES:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
     feature_cols = [c for c in _FEATURES if c in df.columns]
     if not feature_cols:
         return []
 
-    X = df[feature_cols].fillna(0).astype(float)
+    X = df[feature_cols].astype(float)
     if len(X) < settings.min_samples_for_insight * 2:
         return _zscore_anomalies(df, feature_cols, whitelist)
 
@@ -57,6 +60,8 @@ def detect_anomalies(logs: pd.DataFrame, whitelist: list[dict] | None = None) ->
     anomalies = df[df["is_anomaly"]].copy()
     result: list[dict] = []
     for _, row in anomalies.iterrows():
+        if pd.isna(row["started_at"]):
+            continue
         server_id = int(row["server_id"])
         if _is_whitelisted(server_id, feature_cols, whitelist):
             continue
@@ -172,7 +177,7 @@ def _analyze_root_cause(row: pd.Series, df_full: pd.DataFrame) -> str:
                 "or throttled connection."
             )
 
-    if str(row.get("status", "")) == "failed" and row.get("error_message"):
+    if str(row.get("status", "")) == "failed" and not pd.isna(row.get("error_message")) and row.get("error_message"):
         reasons.append(f"Backup failed with error: {row['error_message']}")
 
     return "; ".join(reasons) if reasons else "Statistical outlier across volume/duration/bandwidth."
@@ -200,7 +205,7 @@ def _zscore_root_cause(row: pd.Series, col: str, df_full: pd.DataFrame) -> str:
                 "Network bottleneck detected. Likely cause: saturated uplink "
                 "or throttled connection."
             )
-    if str(row.get("status", "")) == "failed" and row.get("error_message"):
+    if str(row.get("status", "")) == "failed" and not pd.isna(row.get("error_message")) and row.get("error_message"):
         return f"Backup failed with error: {row['error_message']}"
     return f"{col} deviates >3 sigma from baseline."
 
