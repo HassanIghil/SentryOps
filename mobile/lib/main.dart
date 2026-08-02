@@ -14,6 +14,7 @@ import 'screens/login_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/server_detail_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/splash_screen.dart';
 import 'screens/threshold_form_screen.dart';
 import 'screens/thresholds_screen.dart';
 import 'screens/verify_email_screen.dart';
@@ -76,6 +77,9 @@ class SentryOpsApp extends StatelessWidget {
       initialRoute: '/',
       onGenerateRoute: (settings) {
         if (settings.name == '/') {
+          return MaterialPageRoute(builder: (_) => const SplashScreen());
+        }
+        if (settings.name == '/login') {
           return MaterialPageRoute(builder: (_) => const LoginScreen());
         }
         if (settings.name == '/dashboard') {
