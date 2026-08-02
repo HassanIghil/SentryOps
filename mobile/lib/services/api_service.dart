@@ -1,6 +1,12 @@
 ﻿import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'connectivity_service.dart';
+
+/// Result of validating a previously stored session token.
+enum SessionStatus { valid, invalid, offline }
 
 class LoginResult {
   final bool success;
@@ -27,6 +33,8 @@ class ApiService {
     'API_BASE_URL',
   );
 
+  static const FlutterSecureStorage _secure = FlutterSecureStorage();
+
   late final Dio _dio;
   late final Future<void> _sessionReady;
 
@@ -36,6 +44,22 @@ class ApiService {
         connectTimeout: const Duration(seconds: 10),
         receiveTimeout: const Duration(seconds: 30),
         headers: {'Accept': 'application/json'},
+      ),
+    );
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onResponse: (response, handler) {
+          ConnectivityService.instance.reportOnline();
+          handler.next(response);
+        },
+        onError: (e, handler) {
+          // Only network-level failures (no valid HTTP response) mean the
+          // server is unreachable; HTTP errors like 401/500 are not.
+          if (e.response == null) {
+            ConnectivityService.instance.reportOffline();
+          }
+          handler.next(e);
+        },
       ),
     );
     _sessionReady = _restoreSession();
@@ -70,11 +94,83 @@ class ApiService {
 
   bool get hasToken => _dio.options.headers.containsKey('Authorization');
 
+  /// Completes when the persisted session (if any) has been restored into
+  /// the request headers.
+  Future<void> get sessionReady => _sessionReady;
+
   Future<void> _restoreSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString(_tokenKey);
+    final token = await _readToken();
     if (token != null) {
       _dio.options.headers['Authorization'] = 'Bearer $token';
+    }
+  }
+
+  /// Read the token from secure storage, migrating a token that a previous
+  /// app version stored in plain SharedPreferences.
+  Future<String?> _readToken() async {
+    String? token;
+    try {
+      token = await _secure.read(key: _tokenKey);
+    } catch (_) {
+      token = null;
+    }
+    if (token != null && token.isNotEmpty) return token;
+
+    final prefs = await SharedPreferences.getInstance();
+    final legacy = prefs.getString(_tokenKey);
+    if (legacy != null && legacy.isNotEmpty) {
+      await _writeToken(legacy);
+      await prefs.remove(_tokenKey);
+      return legacy;
+    }
+    return null;
+  }
+
+  Future<void> _writeToken(String token) async {
+    try {
+      await _secure.write(key: _tokenKey, value: token);
+    } catch (_) {
+      // Secure storage unavailable (rare); keep the token in memory only.
+    }
+  }
+
+  Future<void> _clearToken() async {
+    try {
+      await _secure.delete(key: _tokenKey);
+    } catch (_) {}
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_tokenKey);
+    _dio.options.headers.remove('Authorization');
+  }
+
+  /// Validate the stored session token against the server:
+  /// - [SessionStatus.valid]: token accepted (200)
+  /// - [SessionStatus.invalid]: token rejected (401/403) -> cleared
+  /// - [SessionStatus.offline]: server unreachable -> token kept
+  Future<SessionStatus> checkSession() async {
+    await _sessionReady;
+    if (!hasToken) return SessionStatus.invalid;
+    final url = await baseUrl;
+    try {
+      final res = await _dio.get(
+        '$url/api/auth/user',
+        options: Options(
+          sendTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 8),
+        ),
+      );
+      return res.statusCode == 200
+          ? SessionStatus.valid
+          : SessionStatus.invalid;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == 401 || status == 403) {
+        await _clearToken();
+        return SessionStatus.invalid;
+      }
+      // Anything else (timeout, connection refused, 5xx) is an
+      // infrastructure problem, not a dead session.
+      return SessionStatus.offline;
     }
   }
 
@@ -105,8 +201,7 @@ class ApiService {
       final token = data['token'] as String?;
       if (token != null) {
         _dio.options.headers['Authorization'] = 'Bearer $token';
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_tokenKey, token);
+        await _writeToken(token);
         return LoginResult(
           success: true,
           token: token,
@@ -131,8 +226,7 @@ class ApiService {
       final token = data['token'] as String?;
       if (token != null) {
         _dio.options.headers['Authorization'] = 'Bearer $token';
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_tokenKey, token);
+        await _writeToken(token);
         return LoginResult(
           success: true,
           token: token,
@@ -157,8 +251,7 @@ class ApiService {
       final token = data['token'] as String?;
       if (token != null) {
         _dio.options.headers['Authorization'] = 'Bearer $token';
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_tokenKey, token);
+        await _writeToken(token);
         return LoginResult(
           success: true,
           token: token,
@@ -237,9 +330,7 @@ class ApiService {
   }
 
   Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
-    _dio.options.headers.remove('Authorization');
+    await _clearToken();
   }
 
   Future<void> registerDevice(String token, String platform) async {

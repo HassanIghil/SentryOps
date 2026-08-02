@@ -19,6 +19,7 @@ import 'screens/threshold_form_screen.dart';
 import 'screens/thresholds_screen.dart';
 import 'screens/verify_email_screen.dart';
 import 'services/api_service.dart';
+import 'services/connectivity_service.dart';
 import 'services/notification_service.dart';
 import 'services/push_service.dart';
 import 'theme/app_theme.dart';
@@ -48,6 +49,9 @@ void main() async {
         ),
         ChangeNotifierProvider(
           create: (ctx) => ServerLogsProvider(ctx.read<ApiService>()),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ConnectivityService.instance,
         ),
       ],
       child: const SentryOpsApp(),
@@ -228,6 +232,41 @@ class _ShellState extends State<Shell> {
           ),
           body: Column(
             children: [
+              Consumer<ConnectivityService>(
+                builder: (context, connectivity, _) {
+                  if (!connectivity.isOffline) {
+                    return const SizedBox.shrink();
+                  }
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    color: Colors.amber.shade100,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.wifi_off,
+                          size: 18,
+                          color: Colors.amber.shade900,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Offline — server unreachable',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.amber.shade900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
               if (!emailVerified && _user != null)
                 Container(
                   width: double.infinity,

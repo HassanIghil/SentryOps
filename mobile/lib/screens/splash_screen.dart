@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 
 /// Full-screen launch splash: brand logo on the navy gradient while the app
-/// warms up, then hands off to the login screen.
+/// warms up, then routes to the dashboard when a stored session is still
+/// valid, or to login otherwise.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -15,6 +18,8 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
+  static const _minDisplay = Duration(milliseconds: 1500);
+
   late final AnimationController _controller;
   late final Animation<double> _fade;
   late final Animation<double> _scale;
@@ -33,10 +38,43 @@ class _SplashScreenState extends State<SplashScreen>
     );
     _controller.forward();
 
-    _timer = Timer(const Duration(milliseconds: 2200), () {
-      if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/login');
-    });
+    final api = context.read<ApiService>();
+    _decideDestination(api);
+  }
+
+  Future<void> _decideDestination(ApiService api) async {
+    // Wait for the stored session to be restored before checking.
+    await api.sessionReady;
+    if (!mounted) return;
+
+    // No saved token: nothing to validate - go to login immediately.
+    if (!api.hasToken) {
+      _timer = Timer(_minDisplay, _goToLogin);
+      return;
+    }
+
+    final results = await Future.wait<Object?>([
+      api.checkSession(),
+      Future<void>.delayed(_minDisplay),
+    ]);
+    if (!mounted) return;
+
+    final status = results.first as SessionStatus;
+    switch (status) {
+      case SessionStatus.valid:
+        Navigator.pushReplacementNamed(context, '/dashboard');
+      case SessionStatus.invalid:
+        Navigator.pushReplacementNamed(context, '/login');
+      case SessionStatus.offline:
+        // Server unreachable is not a dead session: keep the user in and
+        // let the offline banner explain the situation.
+        Navigator.pushReplacementNamed(context, '/dashboard');
+    }
+  }
+
+  void _goToLogin() {
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(context, '/login');
   }
 
   @override
