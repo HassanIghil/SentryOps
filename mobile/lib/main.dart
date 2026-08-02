@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'models/alert_threshold.dart';
 import 'models/server.dart';
@@ -237,6 +238,10 @@ class _ShellState extends State<Shell> {
                   if (!connectivity.isOffline) {
                     return const SizedBox.shrink();
                   }
+                  final lastSync = connectivity.lastSuccessfulSync;
+                  final text = lastSync != null
+                      ? 'Offline — showing data from ${DateFormat('HH:mm').format(lastSync)}'
+                      : 'Offline — server unreachable';
                   return Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
@@ -254,7 +259,7 @@ class _ShellState extends State<Shell> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Offline — server unreachable',
+                            text,
                             style: GoogleFonts.inter(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,

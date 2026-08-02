@@ -19,6 +19,15 @@ class ConnectivityService extends ChangeNotifier {
   DateTime? _lastOnlineAt;
   DateTime? get lastOnlineAt => _lastOnlineAt;
 
+  /// When the latest data was successfully synced (or restored from cache).
+  /// Drives the "showing data from X" part of the offline banner.
+  DateTime? _lastSuccessfulSync;
+  DateTime? get lastSuccessfulSync => _lastSuccessfulSync;
+
+  void noteDataSync(DateTime when) {
+    _lastSuccessfulSync = when;
+  }
+
   /// Call after any successful API response.
   void reportOnline() {
     if (!_isOffline) return;
@@ -40,6 +49,7 @@ class ConnectivityService extends ChangeNotifier {
     _isOffline = false;
     _offlineSince = null;
     _lastOnlineAt = null;
+    _lastSuccessfulSync = null;
     notifyListeners();
   }
 }

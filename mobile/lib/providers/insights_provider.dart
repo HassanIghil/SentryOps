@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../services/api_service.dart';
+import '../services/cache_store.dart';
+import '../services/connectivity_service.dart';
 
 /// Holds the AI insights summary payload returned by the `/insights/summary`
 /// endpoint. Caches the result so the Insights tab does not re-fetch on
@@ -9,6 +11,8 @@ class InsightsProvider extends ChangeNotifier {
   InsightsProvider(this._api);
 
   final ApiService _api;
+
+  static const String _cacheKey = 'insights_summary';
 
   Map<String, dynamic> _data = {};
   Map<String, dynamic> get data => _data;
@@ -33,10 +37,20 @@ class InsightsProvider extends ChangeNotifier {
     try {
       final data = await _api.getAiSummary();
       _data = data;
+      ConnectivityService.instance.noteDataSync(DateTime.now());
+      await CacheStore.put(_cacheKey, data);
       _hasLoadedOnce = true;
       _error = null;
     } catch (e) {
-      _error = e.toString();
+      final cached = await CacheStore.get(_cacheKey);
+      if (cached != null && cached.data is Map) {
+        _data = (cached.data as Map).cast<String, dynamic>();
+        _hasLoadedOnce = true;
+        _error = null;
+        ConnectivityService.instance.noteDataSync(cached.savedAt);
+      } else {
+        _error = e.toString();
+      }
     } finally {
       _isLoading = false;
       notifyListeners();

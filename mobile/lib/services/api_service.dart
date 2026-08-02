@@ -414,26 +414,18 @@ class ApiService {
   Future<Map<String, dynamic>> getAiSummary({int days = 30}) async {
     await _sessionReady;
     final url = await _aiBaseUrl;
-    try {
-      final res = await _dio.get(
-        '$url/insights/summary',
-        queryParameters: {'days': days},
-      );
-      return res.data as Map<String, dynamic>;
-    } on DioException {
-      return {};
-    }
+    final res = await _dio.get(
+      '$url/insights/summary',
+      queryParameters: {'days': days},
+    );
+    return res.data as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> getAiForecast() async {
     await _sessionReady;
     final url = await _aiBaseUrl;
-    try {
-      final res = await _dio.get('$url/insights/forecast');
-      return res.data as Map<String, dynamic>;
-    } on DioException {
-      return {};
-    }
+    final res = await _dio.get('$url/insights/forecast');
+    return res.data as Map<String, dynamic>;
   }
 
   // ---------------------------------------------------------------------------

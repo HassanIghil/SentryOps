@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
 import '../models/sync_log.dart';
 import '../services/api_service.dart';
+import '../services/cache_store.dart';
+import '../services/connectivity_service.dart';
 
 /// Holds sync logs per server, keyed by server id, so the Server Detail
 /// screen does not refetch when the user navigates back to the same server.
 /// Each [loadData] call is scoped to one [serverId] and is cached
-/// independently; [forceRefresh] bypasses the per-server cache.
+/// independently (in memory and on disk); [forceRefresh] bypasses the
+/// per-server cache.
 class ServerLogsProvider extends ChangeNotifier {
   ServerLogsProvider(this._api);
 
@@ -15,6 +18,8 @@ class ServerLogsProvider extends ChangeNotifier {
   final Map<int, bool> _loading = {};
   final Map<int, bool> _loaded = {};
   final Map<int, String?> _errors = {};
+
+  String _cacheKeyFor(int serverId) => 'server_logs:$serverId';
 
   List<SyncLog> logsFor(int serverId) =>
       List.unmodifiable(_logs[serverId] ?? const []);
@@ -33,10 +38,23 @@ class ServerLogsProvider extends ChangeNotifier {
     try {
       final json = await _api.getServerSyncLogs(serverId);
       _logs[serverId] = json.map((j) => SyncLog.fromJson(j)).toList();
+      ConnectivityService.instance.noteDataSync(DateTime.now());
+      await CacheStore.put(_cacheKeyFor(serverId), json);
       _loaded[serverId] = true;
       _errors[serverId] = null;
     } catch (e) {
-      _errors[serverId] = e.toString();
+      final cached = await CacheStore.get(_cacheKeyFor(serverId));
+      if (cached != null && cached.data is List) {
+        _logs[serverId] = (cached.data as List)
+            .whereType<Map<String, dynamic>>()
+            .map((j) => SyncLog.fromJson(j))
+            .toList();
+        _loaded[serverId] = true;
+        _errors[serverId] = null;
+        ConnectivityService.instance.noteDataSync(cached.savedAt);
+      } else {
+        _errors[serverId] = e.toString();
+      }
     } finally {
       _loading[serverId] = false;
       notifyListeners();
