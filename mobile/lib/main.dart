@@ -239,9 +239,16 @@ class _ShellState extends State<Shell> {
                     return const SizedBox.shrink();
                   }
                   final lastSync = connectivity.lastSuccessfulSync;
-                  final text = lastSync != null
-                      ? 'Offline — showing data from ${DateFormat('HH:mm').format(lastSync)}'
-                      : 'Offline — server unreachable';
+                  final String text;
+                  if (lastSync == null) {
+                    text = 'Offline — server unreachable';
+                  } else {
+                    final isRecent =
+                        DateTime.now().difference(lastSync).inHours < 24;
+                    text = isRecent
+                        ? 'Offline — showing data from ${DateFormat('HH:mm').format(lastSync)}'
+                        : 'Offline — showing data from ${DateFormat('MMM d, HH:mm').format(lastSync)}';
+                  }
                   return Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
