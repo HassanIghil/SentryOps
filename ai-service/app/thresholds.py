@@ -34,30 +34,35 @@ def suggest_thresholds(logs: pd.DataFrame) -> list[dict]:
 
         hostname = group["hostname"].iloc[0]
         durations = group["duration_seconds"].astype(float)
-        volumes = group["volume_copied_bytes"].astype(float)
+        successful = group[group["status"] == "success"]
+        # Lower-bound volume suggestion must ignore runs that copied nothing:
+        # failed runs and empty-source runs both report 0 bytes, which would
+        # collapse P5 to 0 and produce a never-firing "volume < 0" alert.
+        vol_success = successful[successful["volume_copied_bytes"] > 0]["volume_copied_bytes"].astype(float)
         failure_rate = float((group["status"] == "failed").mean())
 
-        vol_p5 = float(volumes.quantile(0.05))
         dur_p95 = float(durations.quantile(0.95))
         n = len(group)
         conf = _threshold_confidence(n)
 
-        suggestions.append({
-            "server_id": int(server_id),
-            "hostname": hostname,
-            "metric": "volume_bytes",
-            "operator": "lt",
-            "value": round(vol_p5, 2),
-            "ai_recommended": True,
-            "confidence": conf,
-            "recommendation_id": make_recommendation_id(
-                "threshold", int(server_id), "volume_bytes", "lt"
-            ),
-            "rationale": (
-                f"5th percentile of backup volume over {n} runs. "
-                "Runs below this likely indicate a partial/failed backup."
-            ),
-        })
+        if len(vol_success) >= 5:
+            vol_p5 = float(vol_success.quantile(0.05))
+            suggestions.append({
+                "server_id": int(server_id),
+                "hostname": hostname,
+                "metric": "volume_bytes",
+                "operator": "lt",
+                "value": round(vol_p5, 2),
+                "ai_recommended": True,
+                "confidence": conf,
+                "recommendation_id": make_recommendation_id(
+                    "threshold", int(server_id), "volume_bytes", "lt"
+                ),
+                "rationale": (
+                    f"5th percentile of successful backup volume over {len(vol_success)} non-empty runs. "
+                    "Runs below this likely indicate a partial/failed backup."
+                ),
+            })
 
         suggestions.append({
             "server_id": int(server_id),

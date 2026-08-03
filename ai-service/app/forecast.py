@@ -7,6 +7,40 @@ from statsmodels.tsa.holtwinters import ExponentialSmoothing
 from app.config import get_settings
 
 
+def _holt_winters_forecast(series: pd.Series, horizon: int) -> pd.Series:
+    try:
+        model = ExponentialSmoothing(
+            series,
+            trend="add",
+            seasonal=None,
+            initialization_method="estimated",
+            freq="D"
+        )
+        model.freq = "D"
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=Warning)
+            fitted = model.fit()
+        return fitted.forecast(horizon)
+    except Exception:
+        # Fall back to simple linear regression if model fails to converge.
+        return _linear_forecast(series, horizon)
+
+
+def _linear_forecast(series: pd.Series, horizon: int) -> pd.Series:
+    import numpy as np
+    x = np.arange(len(series))
+    slope, intercept = np.polyfit(x, series.values, 1)
+    last_day = series.index.max()
+    future_idx = pd.date_range(
+        start=last_day + pd.Timedelta(days=1),
+        periods=horizon,
+        freq="D"
+    )
+    future_vals = [intercept + slope * (len(series) + i) for i in range(horizon)]
+    return pd.Series(future_vals, index=future_idx)
+
+
 def forecast_volume(daily: pd.DataFrame) -> list[dict]:
     """Forecast future daily backup volume per server.
 
@@ -23,36 +57,13 @@ def forecast_volume(daily: pd.DataFrame) -> list[dict]:
         series = group["total_volume"].astype(float)
 
         if len(series) < s.min_samples_for_insight:
-            # Not enough history; skip this server.
-            continue
-
-        try:
-            model = ExponentialSmoothing(
-                series,
-                trend="add",
-                seasonal=None,
-                initialization_method="estimated",
-                freq="D"
-            )
-            model.freq = "D"
-            import warnings
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", category=Warning)
-                fitted = model.fit()
-            future = fitted.forecast(s.forecast_horizon_days)
-        except Exception:
-            # Fall back to simple linear regression if model fails to converge.
-            import numpy as np
-            x = np.arange(len(series))
-            slope, intercept = np.polyfit(x, series.values, 1)
-            last_day = series.index.max()
-            future_idx = pd.date_range(
-                start=last_day + pd.Timedelta(days=1),
-                periods=s.forecast_horizon_days,
-                freq="D"
-            )
-            future_vals = [intercept + slope * (len(series) + i) for i in range(s.forecast_horizon_days)]
-            future = pd.Series(future_vals, index=future_idx)
+            # Not enough history for Holt-Winters; fall back to a simple
+            # linear trend once a few daily points exist, otherwise skip.
+            if len(series) < s.min_forecast_points:
+                continue
+            future = _linear_forecast(series, s.forecast_horizon_days)
+        else:
+            future = _holt_winters_forecast(series, s.forecast_horizon_days)
 
         hostname = group["hostname"].iloc[0]
         for day, value in future.items():
@@ -87,7 +98,7 @@ def forecast_disk_usage(
     for server_id, group in daily.groupby("server_id"):
         group = group.sort_values("day")
         series = group["total_volume"].astype(float).cumsum()
-        if len(series) < s.min_samples_for_insight:
+        if len(series) < s.min_forecast_points:
             continue
         hostname = group["hostname"].iloc[0]
         slope = (series.iloc[-1] - series.iloc[0]) / len(series)

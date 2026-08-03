@@ -109,3 +109,93 @@ def test_forecast_volume_linear_fallback():
     # To strictly test the try/except, we would need to mock ExponentialSmoothing to throw an error,
     # but since it's already tested for normal execution and the fallback doesn't crash on syntax, it's fine.
     pass
+
+
+def _anomaly(server_id: int, status: str, sid: int) -> dict:
+    return {
+        "server_id": server_id,
+        "hostname": f"srv-{server_id}",
+        "status": status,
+        "anomaly_score": -0.1,
+        "started_at": "2026-01-01T00:00:00",
+        "reason": "outlier",
+        "confidence": 0.9,
+        "sync_log_id": sid,
+    }
+
+
+def _insights(anomalies, logs=None):
+    from app.main import _build_server_insights
+
+    return _build_server_insights(anomalies, [], [], [], logs)
+
+
+def test_risk_ignores_successful_anomalies():
+    anomalies = [_anomaly(1, "success", 1), _anomaly(1, "success", 2)]
+    result = _insights(anomalies)
+    assert len(result) == 1
+    assert result[0]["risk_score"] == 0
+    assert result[0]["anomaly_count"] == 2
+    assert result[0]["failed_anomaly_count"] == 0
+
+
+def test_risk_counts_failed_anomalies():
+    anomalies = [_anomaly(1, "failed", 1), _anomaly(1, "failed", 2)]
+    result = _insights(anomalies)
+    assert result[0]["risk_score"] == 30
+    assert result[0]["failed_anomaly_count"] == 2
+
+
+def test_risk_caps_failed_anomaly_contribution():
+    anomalies = [_anomaly(1, "failed", i) for i in range(5)]
+    result = _insights(anomalies)
+    assert result[0]["risk_score"] == 45
+
+
+def test_risk_counts_failed_runs_from_logs():
+    logs = _make_logs(30)
+    logs.loc[len(logs) - 1, "status"] = "failed"
+    logs.loc[len(logs) - 1, "error_message"] = "boom"
+    result = _insights([], logs=logs)
+    assert result[0]["risk_score"] == 7
+    assert result[0]["failed_count"] == 1
+    assert result[0]["latest_status"] == "failed"
+
+
+def test_risk_logs_override_anomaly_failed_count():
+    logs = _make_logs(30)
+    anomalies = [_anomaly(1, "failed", 1)]
+    result = _insights(anomalies, logs=logs)
+    assert result[0]["failed_count"] == 0
+    assert result[0]["failed_anomaly_count"] == 1
+    assert result[0]["risk_score"] == 15
+
+
+def test_build_features_matches_training_schema():
+    from app.predictor import _FEATURES, _build_features
+
+    logs = _make_logs(30)
+    logs.loc[2, "status"] = "failed"
+    features = _build_features(logs)
+    assert set(_FEATURES).issubset(features.columns)
+    assert len(features) == 30
+
+
+def test_build_features_is_leakage_safe():
+    from app.predictor import _build_features
+
+    logs = _make_logs(30)
+    logs.loc[2, "status"] = "failed"
+    logs.loc[7, "status"] = "failed"
+    features = _build_features(logs).sort_values("id")
+    # The failed run at id=3 must not see its own failure in prev-window rates.
+    failed_rows = features[features["target_failed"] == 1]
+    assert (failed_rows["failure_rate_prev_3"] == 0).all()
+    # And the next run sees the prior failure (1 of last 3 rows failed).
+    after = features.loc[features.index[features["target_failed"] == 1][0] + 1]
+    assert after["failure_rate_prev_3"] > 0
+    # First run per server has no history.
+    first = features.sort_values(["server_id", "id"]).groupby("server_id").head(1)
+    assert (first["failure_rate_prev_3"] == 0).all()
+    assert (first["runs_seen"] == 0).all()
+

@@ -127,8 +127,7 @@ class _InsightsScreenState extends State<InsightsScreen>
           (a, b) =>
               _double(b['risk_score']).compareTo(_double(a['risk_score'])),
         );
-        final suggestions =
-            _list(data['threshold_suggestions']).take(4).toList();
+        final suggestions = _list(data['threshold_suggestions']);
         final anomalies = _list(data['anomalies'])..sort(
           (a, b) =>
               _double(b['confidence']).compareTo(_double(a['confidence'])),
@@ -553,6 +552,20 @@ class _InsightsScreenState extends State<InsightsScreen>
   IconData _signalIcon(String kind) =>
       kind == 'threshold' ? Icons.tune : Icons.show_chart;
 
+  String _formatThresholdValue(String metric, dynamic raw) {
+    final value = _double(raw);
+    switch (metric) {
+      case 'volume_bytes':
+        return formatBytes(value);
+      case 'failure_rate':
+        return '${(value * 100).toStringAsFixed(1)}%';
+      case 'duration_seconds':
+        return '${value.toStringAsFixed(0)}s';
+      default:
+        return _string(raw);
+    }
+  }
+
   Widget _thresholdCard(Map<String, dynamic> suggestion) {
     final confidence = _double(suggestion['confidence']);
     final serverId = _int(suggestion['server_id']);
@@ -562,6 +575,7 @@ class _InsightsScreenState extends State<InsightsScreen>
             : confidence >= .5
             ? Colors.orange.shade700
             : AppColors.error;
+    final metric = _string(suggestion['metric']);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
@@ -586,7 +600,7 @@ class _InsightsScreenState extends State<InsightsScreen>
           ),
           const SizedBox(height: 6),
           Text(
-            '${_metricLabel(_string(suggestion['metric']))}: ${_string(suggestion['operator'], 'less_than')} ${_string(suggestion['value'])}',
+            '${_metricLabel(metric)}: ${_string(suggestion['operator'], 'less_than')} ${_formatThresholdValue(metric, suggestion['value'])}',
             style: GoogleFonts.inter(color: AppColors.secondary),
           ),
           const SizedBox(height: 10),
@@ -618,6 +632,9 @@ class _InsightsScreenState extends State<InsightsScreen>
             ? Colors.orange.shade700
             : AppColors.error;
     final expanded = _expandedAnomalies.contains(index);
+    final reason = _string(anomaly['reason'], 'Statistical anomaly detected');
+    final rootCause = _string(anomaly['root_cause'], '');
+    final hasRootCause = rootCause.isNotEmpty && rootCause != reason;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
@@ -642,15 +659,15 @@ class _InsightsScreenState extends State<InsightsScreen>
           ),
           const SizedBox(height: 6),
           Text(
-            _string(anomaly['reason'], 'Statistical anomaly detected'),
+            reason,
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.inter(color: AppColors.secondary),
           ),
-          if (expanded) ...[
+          if (expanded && hasRootCause) ...[
             const SizedBox(height: 8),
             Text(
-              'Root cause: ${_string(anomaly['root_cause'], 'No root cause estimate available.')}',
+              'Root cause: $rootCause',
               style: GoogleFonts.inter(
                 fontSize: 12,
                 color: AppColors.onSurfaceVariant,
@@ -660,20 +677,21 @@ class _InsightsScreenState extends State<InsightsScreen>
           const SizedBox(height: 6),
           Row(
             children: [
-              TextButton.icon(
-                onPressed:
-                    () => setState(
-                      () =>
-                          expanded
-                              ? _expandedAnomalies.remove(index)
-                              : _expandedAnomalies.add(index),
-                    ),
-                icon: Icon(
-                  expanded ? Icons.expand_less : Icons.expand_more,
-                  size: 17,
+              if (hasRootCause)
+                TextButton.icon(
+                  onPressed:
+                      () => setState(
+                        () =>
+                            expanded
+                                ? _expandedAnomalies.remove(index)
+                                : _expandedAnomalies.add(index),
+                      ),
+                  icon: Icon(
+                    expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 17,
+                  ),
+                  label: Text(expanded ? 'Less' : 'Root cause'),
                 ),
-                label: Text(expanded ? 'Less' : 'Root cause'),
-              ),
               const Spacer(),
               TextButton(
                 onPressed: () => _showSuppressSheet(anomaly),

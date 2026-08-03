@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from rclone_parser import parse_rclone_output
 
@@ -30,7 +30,7 @@ RETRY_DELAYS = [0, 10, 30]
 
 
 class RcloneBackupAgent:
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: Dict[str, Any], fixture_returncode: int = 0):
         self.api_url = config.get("api_url", DEFAULT_API_URL).rstrip("/")
         self.ingest_token = config["ingest_token"]
         self.rclone_remote = config.get("rclone_remote", "")
@@ -41,6 +41,7 @@ class RcloneBackupAgent:
         self.log_file = config.get("log_file", DEFAULT_LOG_FILE)
         self.log = self._setup_logging()
         self.outbox_dir = self._resolve_outbox_dir(config.get("outbox_dir"))
+        self.fixture_returncode = fixture_returncode
 
     @staticmethod
     def _resolve_outbox_dir(configured: Optional[str]) -> str:
@@ -81,11 +82,12 @@ class RcloneBackupAgent:
                 raise FileNotFoundError(f"Fixture not found: {fixture_path}")
             with open(fixture_path, encoding="utf-8") as f:
                 raw_output = f.read()
+            returncode = self.fixture_returncode
         else:
-            raw_output = self._execute_rclone()
+            raw_output, returncode = self._execute_rclone()
 
         ended_at = datetime.now(timezone.utc)
-        parsed = parse_rclone_output(raw_output)
+        parsed = parse_rclone_output(raw_output, returncode=returncode)
         self.log.info(
             "Parsed — status=%s files=%d volume=%d bytes duration=%ds bandwidth=%d bps",
             parsed["status"],
@@ -104,7 +106,7 @@ class RcloneBackupAgent:
 
         return self._post(payload)
 
-    def _execute_rclone(self) -> str:
+    def _execute_rclone(self) -> Tuple[str, int]:
         cmd = [self.rclone_path, "sync", self.backup_source, self.rclone_remote, "-v"]
         self.log.info("Executing: %s", " ".join(cmd))
         start = time.monotonic()
@@ -114,7 +116,7 @@ class RcloneBackupAgent:
         combined = result.stdout
         if result.stderr:
             combined += "\n" + result.stderr
-        return combined
+        return combined, result.returncode
 
     def _build_payload(self, parsed: Dict, started_at: datetime, ended_at: datetime) -> Dict:
         sid = self.server_id if self.server_id is not None else 0
@@ -315,6 +317,13 @@ def main() -> None:
         help="Read rclone output from a fixture file (implies --dry-run)",
     )
     parser.add_argument(
+        "--fixture-rc",
+        type=int,
+        default=0,
+        metavar="CODE",
+        help="Simulate rclone return code in fixture mode (e.g. 143 = SIGTERM)",
+    )
+    parser.add_argument(
         "--process-outbox-only",
         action="store_true",
         help="Only process the outbox directory — no new backup",
@@ -324,7 +333,7 @@ def main() -> None:
     config = _load_config()
     _validate_config(config, args.dry_run, args.fixture, args.process_outbox_only)
 
-    agent = RcloneBackupAgent(config)
+    agent = RcloneBackupAgent(config, fixture_returncode=args.fixture_rc)
 
     if args.process_outbox_only:
         try:

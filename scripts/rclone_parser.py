@@ -2,7 +2,7 @@ import re
 from typing import Dict, Union
 
 
-def parse_rclone_output(text: str) -> Dict[str, Union[str, int, float]]:
+def parse_rclone_output(text: str, returncode: int = 0) -> Dict[str, Union[str, int, float]]:
     result = {
         "status": "success",
         "volume_copied_bytes": 0,
@@ -10,9 +10,11 @@ def parse_rclone_output(text: str) -> Dict[str, Union[str, int, float]]:
         "files_transferred": 0,
         "bandwidth_bps": 0.0,
         "error_message": "",
+        "recovered": False,
     }
 
     if not text or not text.strip():
+        _apply_returncode(result, returncode)
         return result
 
     lines = text.splitlines()
@@ -27,7 +29,46 @@ def parse_rclone_output(text: str) -> Dict[str, Union[str, int, float]]:
         _parse_transferred_files(line, result)
         _parse_elapsed_time(line, result)
 
+    _apply_returncode(result, returncode)
+
     return result
+
+
+_SIGNAL_NAMES = {
+    1: "SIGHUP",
+    2: "SIGINT",
+    6: "SIGABRT",
+    9: "SIGKILL",
+    15: "SIGTERM",
+}
+
+
+def _apply_returncode(result: dict, returncode: int) -> None:
+    if returncode == 0:
+        if result.get("recovered"):
+            # rclone exited cleanly after retrying — the backup completed.
+            result["status"] = "success"
+            result["error_message"] = ""
+        return
+    result["status"] = "failed"
+    if result.get("recovered"):
+        # rclone still exits 1 when the first attempt errored, even though a
+        # later retry completed the backup. Keep the run failed (exit-code
+        # contract) but explain what actually happened instead of showing
+        # rclone's confusing "Attempt n/m succeeded" message.
+        result["error_message"] = (
+            "Backup completed on retry after transient errors "
+            f"(rclone exited with code {returncode})"
+        )
+        return
+    if result.get("error_message"):
+        return
+    if returncode < 0:
+        signum = abs(returncode)
+        name = _SIGNAL_NAMES.get(signum, f"signal {signum}")
+        result["error_message"] = f"rclone killed by {name}"
+    else:
+        result["error_message"] = f"rclone exited with code {returncode}"
 
 
 def _detect_error(line: str, result: dict) -> None:
@@ -36,8 +77,14 @@ def _detect_error(line: str, result: dict) -> None:
         return
     if re.search(r'INFO\s*:', line):
         return
-    result["status"] = "failed"
     msg = m.group(2).strip()
+    # rclone logs "Attempt n/m succeeded" at ERROR level when a full-sync
+    # retry recovered from earlier transient errors. The backup DID complete,
+    # so this is not a terminal error — record the recovery instead.
+    if re.match(r'^Attempt\s+\d+/\d+\s+succeeded$', msg):
+        result["recovered"] = True
+        return
+    result["status"] = "failed"
     if msg:
         result["error_message"] = msg
 

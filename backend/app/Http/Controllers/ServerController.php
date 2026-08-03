@@ -32,12 +32,11 @@ class ServerController extends Controller
             ->groupBy('server_id')
             ->pluck('last_sync_at', 'server_id');
 
-        $riskByServer = $this->failureRiskByServer();
+        $riskByServer = $this->riskByServer();
 
         return $servers->map(function (Server $server) use ($copiedByServer, $lastSyncByServer, $riskByServer) {
             $risk = $riskByServer[$server->id] ?? null;
-            $failureProbability = $risk ? (float) $risk['failure_probability'] : null;
-            $riskScore = $failureProbability !== null ? round($failureProbability * 100, 1) : null;
+            $riskScore = $risk ? (float) $risk['risk_score'] : null;
 
             return [
                 'id' => $server->id,
@@ -65,19 +64,28 @@ class ServerController extends Controller
         return $server;
     }
 
-    private function failureRiskByServer(): array
+    /**
+     * Composite AI risk score per server (0-100), matching the Insights screen.
+     * Uses /insights/summary (anomalies + failures + trend + disk projection),
+     * cached 60s on both sides.
+     */
+    private function riskByServer(): array
     {
-        return Cache::remember('ai.failure-risk.by-server', now()->addSeconds(60), function () {
+        return Cache::remember('ai.risk.by-server', now()->addSeconds(60), function () {
             $baseUrl = rtrim((string) config('services.ai.url', env('AI_SERVICE_URL', 'http://127.0.0.1:8001')), '/');
 
             try {
-                $response = Http::timeout(3)->get("{$baseUrl}/insights/failure-risk");
+                $response = Http::timeout(8)->get("{$baseUrl}/insights/summary");
                 if (! $response->ok()) {
                     return [];
                 }
 
-                return collect($response->json('predictions', []))
+                return collect($response->json('server_insights', []))
                     ->keyBy('server_id')
+                    ->map(fn (array $insight) => [
+                        'risk_score' => (float) $insight['risk_score'],
+                        'severity' => $insight['severity'] ?? null,
+                    ])
                     ->all();
             } catch (\Throwable) {
                 return [];
@@ -87,11 +95,11 @@ class ServerController extends Controller
 
     private function dashboardStatus(Server $server, ?float $riskScore): string
     {
-        if ($riskScore !== null && $riskScore >= 70) {
+        if ($riskScore !== null && $riskScore >= 80) {
             return 'critical';
         }
 
-        if ($riskScore !== null && $riskScore >= 40) {
+        if ($riskScore !== null && $riskScore >= 55) {
             return 'warning';
         }
 
@@ -104,11 +112,15 @@ class ServerController extends Controller
             return null;
         }
 
-        if ($riskScore >= 70) {
+        if ($riskScore >= 80) {
+            return 'Critical failure risk';
+        }
+
+        if ($riskScore >= 55) {
             return 'High failure risk';
         }
 
-        if ($riskScore >= 40) {
+        if ($riskScore >= 30) {
             return 'Elevated failure risk';
         }
 

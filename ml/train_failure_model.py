@@ -17,7 +17,7 @@ def main():
     if len(df) < 30: raise ValueError("At least 30 feature rows are required for a meaningful time split")
     split = int(len(df) * (1 - args.test_fraction)); train, test = df.iloc[:split], df.iloc[split:]
     if train.target_failed.nunique() < 2 or test.target_failed.nunique() < 2: raise ValueError("Train and test windows must each contain success and failed runs")
-    model = Pipeline([("scale", StandardScaler()), ("classifier", LogisticRegression(max_iter=2000, class_weight="balanced"))])
+    model = Pipeline([("scale", StandardScaler()), ("classifier", LogisticRegression(max_iter=2000))])
     model.fit(train[FEATURES], train.target_failed); probabilities = model.predict_proba(test[FEATURES])[:, 1]; predictions = (probabilities >= .5).astype(int)
     metrics = {"rows": len(df), "train_rows": len(train), "test_rows": len(test), "train_end": train.started_at.max().isoformat(), "test_start": test.started_at.min().isoformat(), "roc_auc": roc_auc_score(test.target_failed, probabilities), "average_precision": average_precision_score(test.target_failed, probabilities), "accuracy": accuracy_score(test.target_failed, predictions), "confusion_matrix": confusion_matrix(test.target_failed, predictions).tolist(), "classification_report": classification_report(test.target_failed, predictions, output_dict=True, zero_division=0)}
     args.model_out.parent.mkdir(parents=True, exist_ok=True); args.metrics_out.parent.mkdir(parents=True, exist_ok=True); joblib.dump({"model": model, "features": FEATURES}, args.model_out); args.metrics_out.write_text(json.dumps(metrics, indent=2, default=str)); print(json.dumps(metrics, indent=2))

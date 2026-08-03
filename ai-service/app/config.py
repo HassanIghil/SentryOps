@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     anomaly_contamination: float = 0.05
     forecast_horizon_days: int = 7
     min_samples_for_insight: int = 14
+    min_forecast_points: int = 3
 
 
 @lru_cache

@@ -168,7 +168,7 @@ def summary(
     predictive_alerts = predict_impending_failure(logs)
     peer_warnings = detect_peer_anomalies(raw_anomalies, logs)
     server_insights = _build_server_insights(
-        grouped_anomalies, threshold_suggestions, volume_forecast, disk_usage_projection
+        grouped_anomalies, threshold_suggestions, volume_forecast, disk_usage_projection, logs
     )
     summary_card = _build_summary_card(server_insights, logs, threshold_suggestions, daily)
 
@@ -222,6 +222,7 @@ def summary(
         "generated_at": datetime.now(UTC).isoformat(),
         "summary": summary_card,
         "priority_servers": server_insights[:5],
+        "server_insights": server_insights,
         "top_actions": top_actions,
         "anomalies": grouped_anomalies,
         "volume_forecast": volume_forecast,
@@ -316,6 +317,7 @@ def _build_server_insights(
     threshold_suggestions: list[dict],
     volume_forecast: list[dict],
     disk_usage_projection: list[dict],
+    logs: pd.DataFrame | None = None,
 ) -> list[dict]:
     servers: dict[int, dict] = {}
     per_server_anomalies: dict[int, list[dict]] = {}
@@ -328,6 +330,7 @@ def _build_server_insights(
                 "server_id": server_id,
                 "hostname": hostname or f"Server {server_id}",
                 "anomaly_count": 0,
+                "failed_anomaly_count": 0,
                 "failed_count": 0,
                 "latest_status": None,
                 "last_seen": None,
@@ -352,14 +355,15 @@ def _build_server_insights(
         record["anomaly_count"] += 1
         record["anomaly_scores"].append(abs(float(anomaly.get("anomaly_score", 0))))
         record["latest_status"] = anomaly.get("status") or record["latest_status"]
-        record["failed_count"] += 1 if anomaly.get("status") == "failed" else 0
+        if anomaly.get("status") == "failed":
+            record["failed_anomaly_count"] += 1
         started_at = anomaly.get("started_at")
         if started_at and (record["last_seen"] is None or started_at > record["last_seen"]):
             record["last_seen"] = started_at
         record["signals"].append(
             {
                 "kind": "anomaly",
-                "label": "Statistical outlier",
+                "label": "Anomaly",
                 "detail": anomaly.get("reason", ""),
             }
         )
@@ -401,22 +405,36 @@ def _build_server_insights(
         record["projected_cumulative_bytes"] = int(projection.get("projected_cumulative_bytes", 0))
         record["trend_slope_per_day"] = float(projection.get("trend_slope_per_day", 0))
 
+    if logs is not None and len(logs) > 0 and "server_id" in logs.columns:
+        for server_id, group in logs.groupby("server_id"):
+            record = ensure(int(server_id), group["hostname"].iloc[0])
+            record["failed_count"] = int((group["status"] == "failed").sum())
+            statuses = group["status"].tolist()
+            if statuses:
+                record["latest_status"] = statuses[-1]
+            try:
+                last = pd.to_datetime(group["started_at"])
+                if len(last) > 0:
+                    record["last_seen"] = last.max().isoformat()
+            except Exception:
+                pass
+
     insights: list[dict] = []
     for record in servers.values():
         score = 0
-        score += min(45, record["anomaly_count"] * 15)
+        score += min(45, record["failed_anomaly_count"] * 15)
+        # Scale with the number of failed runs so 6 failures outrank 3,
+        # instead of awarding a flat bonus for any single failure.
         if record["failed_count"] > 0:
-            score += 20
+            score += min(40, record["failed_count"] * 7)
         if record["failure_rate"] is not None and record["failure_rate"] >= 10:
             score += min(20, int((record["failure_rate"] - 10) * 1.2))
         if record["forecast_trend_bytes"] is not None and record["forecast_trend_bytes"] > 0:
             score += 10
-        if (
-            record["projected_cumulative_bytes"] is not None
-            and record["current_cumulative_bytes"] is not None
-            and record["projected_cumulative_bytes"] > record["current_cumulative_bytes"]
-        ):
-            score += 10
+        # NOTE: no bonus for "growing cumulative bytes" — cumulative sums
+        # always grow while backups succeed, so the condition fires for every
+        # active server and adds no signal. The forecast-trend bonus above
+        # already captures real growth.
         score = min(score, 100)
 
         sid = record["server_id"]
@@ -435,6 +453,7 @@ def _build_server_insights(
                 "risk_score": score,
                 "risk_label": _severity_label(severity),
                 "anomaly_count": record["anomaly_count"],
+                "failed_anomaly_count": record["failed_anomaly_count"],
                 "failed_count": record["failed_count"],
                 "latest_status": record["latest_status"],
                 "last_seen": record["last_seen"],

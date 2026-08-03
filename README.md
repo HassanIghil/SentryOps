@@ -265,13 +265,13 @@ Uses Mailtrap Sending API for actual delivery. Custom mail transport registered 
 ### Risk Scoring Algorithm
 
 Each server gets a 0-100 risk score from `_build_server_insights()`:
-- **Anomalies:** `min(45, count × 15)` points
-- **Failed runs:** +20 points
+- **Failed-run anomalies:** `min(45, failed_anomaly_count × 15)` — only anomalies detected on **failed** runs count (successful-run anomalies are reported in `anomaly_count` but don't inflate risk)
+- **Failed runs:** `min(40, failed_count × 7)` — scales with the number of failed runs, so 6 failures outrank 3 (previously a flat +20)
 - **Failure rate ≥ 10%:** `min(20, (rate - 10) × 1.2)` points
 - **Positive forecast trend:** +10 points
-- **Growing cumulative bytes:** +10 points
 - **Cap:** 100 max
 - **Severity thresholds:** ≥80 critical, ≥55 high, ≥30 medium, else low
+- `failed_count` / `latest_status` / `last_seen` are reconciled directly from sync logs (not just anomalies)
 
 ### Feature Engineering (for Logistic Regression)
 

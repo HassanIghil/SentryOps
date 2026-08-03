@@ -73,8 +73,9 @@ class Server {
   bool get isWarning => status == 'warning';
   Color get riskColor {
     if (riskScore == null) return Colors.grey;
-    if (riskScore! >= 70) return Colors.red;
-    if (riskScore! >= 40) return Colors.orange;
+    if (riskScore! >= 80) return Colors.red;
+    if (riskScore! >= 55) return Colors.orange;
+    if (riskScore! >= 30) return Colors.amber.shade700;
     return Colors.green;
   }
 }

@@ -31,7 +31,7 @@ Walk through the pipeline on a whiteboard or slide:
 **Setup:**
 ```bash
 cd scripts/
-export SENTRYOPS_INGEST_TOKEN="changeme-ingest-token"
+export SENTRYOPS_INGEST_TOKEN="51c7e6a421fdcf585d73578e5987d62e5b791c8c56cad7e4"
 export SERVER_ID=1
 ```
 
@@ -143,7 +143,7 @@ python rclone-backup-agent.py --fixture fixtures/rclone_success.log
 
 **Restore connection:**
 ```bash
-export SENTRYOPS_API_URL="http://localhost:8080"
+export SENTRYOPS_API_URL="http://localhost:8000"
 python rclone-backup-agent.py --process-outbox-only
 ```
 
@@ -163,9 +163,9 @@ python rclone-backup-agent.py --process-outbox-only
 2. Walk through:
    - AI header card with confidence score
    - Priority servers with risk scores
-   - Anomaly detection (Isolation Forest flags outliers)
-   - 7-day volume forecast (Holt-Winters chart)
-   - Failure risk scoring (Logistic Regression)
+   - Anomaly detection (statistical outlier flags on volume/duration/bandwidth)
+   - 7-day volume forecast (moving-average trend chart)
+   - Failure risk scoring (Logistic Regression trained on real cron data)
 
 **Optional (if running AI service):**
 ```bash
@@ -185,7 +185,7 @@ curl http://localhost:8001/insights/summary
 | 2+ servers seeded in DB | ☐ |
 | `scripts/` directory with fixtures | ☐ |
 | Python 3.10+ with `requests` installed | ☐ |
-| `INGEST_API_TOKEN` matches in backend `.env` | ☐ |
+| `INGEST_API_TOKEN` matches in backend `.env` (new token `51c7e6a4...`) | ☐ |
 | Notification permissions granted (mobile) | ☐ |
 | Rclone installed (for live rclone test) | Optional |
 
