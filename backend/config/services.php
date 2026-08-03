@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'ingest' => [
+        'token' => env('INGEST_API_TOKEN', ''),
+    ],
+
 ];

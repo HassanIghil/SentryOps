@@ -2,18 +2,28 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AlertThreshold;
 use App\Models\Server;
 use App\Models\SyncLog;
 use App\Services\FcmService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class SyncLogController extends Controller
 {
+    /** Per-run metrics that alert rules can target. */
+    private const METRIC_FIELDS = [
+        'volume_bytes' => 'volume_copied_bytes',
+        'duration_seconds' => 'duration_seconds',
+        'bandwidth_bps' => 'bandwidth_bps',
+        'files_transferred' => 'files_transferred',
+    ];
+
     public function store(Request $request)
     {
         $providedToken = (string) $request->header('X-Ingest-Token');
-        $expectedToken = (string) env('INGEST_API_TOKEN', '');
+        $expectedToken = (string) config('services.ingest.token');
 
         abort_unless($expectedToken !== '' && hash_equals($expectedToken, $providedToken), 401);
 
@@ -50,11 +60,102 @@ class SyncLogController extends Controller
                     ],
                 );
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('FCM notify failed: ' . $e->getMessage());
+                Log::warning('FCM notify failed: ' . $e->getMessage());
             }
+        } elseif ($log->status === 'success') {
+            // Evaluate alert rules only on successful runs: a hard failure
+            // already triggers its own dedicated push, so rules would only
+            // duplicate the notification.
+            $this->evaluateThresholds($log);
         }
 
         return response()->json($log, 201);
+    }
+
+    /**
+     * Check active alert rules for the run's server and push a notification
+     * for each breached rule (capped to avoid notification spam).
+     */
+    private function evaluateThresholds(SyncLog $log): void
+    {
+        $breached = AlertThreshold::where('server_id', $log->server_id)
+            ->where('is_active', true)
+            ->get()
+            ->filter(fn (AlertThreshold $threshold) => $this->isBreached($threshold, $log))
+            ->take(3);
+
+        if ($breached->isEmpty()) {
+            return;
+        }
+
+        $hostname = $log->server?->hostname ?? 'server #' . $log->server_id;
+        foreach ($breached as $threshold) {
+            $metric = $threshold->metric;
+            $actual = $this->metricValue($metric, $log);
+            $label = $this->metricLabel($metric);
+            try {
+                app(FcmService::class)->notifyAll(
+                    title: $label . ' Alert on ' . $hostname,
+                    body: 'Run #' . $log->id . ' reported ' . $this->formatMetric($metric, $actual)
+                        . ' — breaches the "' . $threshold->operator . ' ' . $this->formatMetric($metric, (float) $threshold->value) . '" rule',
+                    data: [
+                        'type' => 'threshold_breach',
+                        'threshold_id' => (string) $threshold->id,
+                        'server_id' => (string) $log->server_id,
+                        'run_id' => (string) $log->id,
+                        'metric' => $metric,
+                        'operator' => $threshold->operator,
+                        'threshold_value' => (string) $threshold->value,
+                        'actual_value' => (string) $actual,
+                    ],
+                );
+            } catch (\Throwable $e) {
+                Log::warning('FCM threshold notify failed: ' . $e->getMessage());
+            }
+        }
+    }
+
+    private function isBreached(AlertThreshold $threshold, SyncLog $log): bool
+    {
+        $actual = $this->metricValue($threshold->metric, $log);
+        if ($actual === null) {
+            return false;
+        }
+        $limit = (float) $threshold->value;
+        return match ($threshold->operator) {
+            'lt' => $actual < $limit,
+            'lte' => $actual <= $limit,
+            'gt' => $actual > $limit,
+            'gte' => $actual >= $limit,
+            'eq' => $actual == $limit,
+            default => false,
+        };
+    }
+
+    private function metricValue(string $metric, SyncLog $log): ?float
+    {
+        $field = self::METRIC_FIELDS[$metric] ?? null;
+        return $field !== null && isset($log->{$field}) ? (float) $log->{$field} : null;
+    }
+
+    private function metricLabel(string $metric): string
+    {
+        return [
+            'volume_bytes' => 'Backup Volume',
+            'duration_seconds' => 'Sync Duration',
+            'bandwidth_bps' => 'Bandwidth',
+            'files_transferred' => 'Files Transferred',
+        ][$metric] ?? str_replace('_', ' ', ucfirst($metric));
+    }
+
+    private function formatMetric(string $metric, float $value): string
+    {
+        return match ($metric) {
+            'volume_bytes' => self::formatBytes((int) $value),
+            'duration_seconds' => $value >= 60 ? number_format($value / 60, 1) . ' min' : number_format($value, 0) . ' s',
+            'bandwidth_bps' => $value >= 1_000_000 ? number_format($value / 1_000_000, 1) . ' Mbps' : number_format($value / 1_000, 1) . ' kbps',
+            default => number_format($value, 0),
+        };
     }
 
     private static function formatBytes(int $bytes): string

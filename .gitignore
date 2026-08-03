@@ -67,3 +67,6 @@ TESTING_EFFICIENCY/dummy-service-account.json
 *.apk
 TESTING_EFFICIENCY/
 
+# Model training/test data exports (regenerable)
+data/
+
