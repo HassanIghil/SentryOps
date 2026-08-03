@@ -405,6 +405,25 @@ class ApiService {
     return _listFromResponse(res.data);
   }
 
+  Future<List<Map<String, dynamic>>> getNotifications() async {
+    await _sessionReady;
+    final url = await baseUrl;
+    final res = await _dio.get('$url/api/notifications');
+    return _listFromResponse(res.data);
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _sessionReady;
+    final url = await baseUrl;
+    await _dio.post('$url/api/notifications/read-all');
+  }
+
+  Future<void> clearNotifications() async {
+    await _sessionReady;
+    final url = await baseUrl;
+    await _dio.delete('$url/api/notifications/clear');
+  }
+
   // AI insights service (separate port)
   Future<String> get _aiBaseUrl async {
     final base = await baseUrl;

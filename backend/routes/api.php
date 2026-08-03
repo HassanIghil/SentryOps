@@ -4,6 +4,7 @@ use App\Http\Controllers\AiRecommendationController;
 use App\Http\Controllers\AlertThresholdController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeviceTokenController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ServerController;
 use App\Http\Controllers\SyncLogController;
 use Illuminate\Support\Facades\Route;
@@ -28,6 +29,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/servers/{server}/sync-logs', [SyncLogController::class, 'byServer']);
 
     Route::apiResource('alert-thresholds', AlertThresholdController::class);
+
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+    Route::delete('/notifications/clear', [NotificationController::class, 'clear']);
 
     Route::post('/devices/register', [DeviceTokenController::class, 'register']);
     Route::post('/devices/unregister', [DeviceTokenController::class, 'unregister']);

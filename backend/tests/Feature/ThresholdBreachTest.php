@@ -77,6 +77,13 @@ class ThresholdBreachTest extends TestCase
             });
 
         $this->postSyncLog()->assertCreated();
+
+        $this->assertDatabaseHas('app_notifications', [
+            'server_id' => 1,
+            'type' => 'threshold_breach',
+            'is_read' => false,
+        ]);
+        $this->assertDatabaseCount('app_notifications', 1);
     }
 
     public function test_no_breach_no_notification(): void
@@ -134,6 +141,11 @@ class ThresholdBreachTest extends TestCase
             'volume_copied_bytes' => 500_000,
             'error_message' => 'boom',
         ])->assertCreated();
+
+        $this->assertDatabaseHas('app_notifications', [
+            'server_id' => 1,
+            'type' => 'sync_fail',
+        ]);
     }
 
     public function test_duration_rule_breach_fires_notification(): void

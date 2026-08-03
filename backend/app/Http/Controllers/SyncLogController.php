@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AlertThreshold;
+use App\Models\AppNotification;
 use App\Models\Server;
 use App\Models\SyncLog;
 use App\Services\FcmService;
@@ -44,21 +45,21 @@ class SyncLogController extends Controller
         // Only alert on failures that actually copied data (a 0-byte failure
         // means nothing was lost, so it would just be notification noise).
         if ($log->status === 'failed' && (int) $log->volume_copied_bytes > 0) {
+            $hostname = $log->server?->hostname ?? 'server #' . $log->server_id;
+            $title = 'Backup Failed on ' . $hostname;
+            $body = 'Run #' . $log->id . ' lost ' . self::formatBytes((int) $log->volume_copied_bytes)
+                . ' (' . $log->duration_seconds . 's)'
+                . ($log->error_message ? ': ' . self::truncate($log->error_message, 80) : '');
+            $data = [
+                'type' => 'sync_fail',
+                'server_id' => (string) $log->server_id,
+                'run_id' => (string) $log->id,
+                'volume_copied_bytes' => (string) $log->volume_copied_bytes,
+                'duration_seconds' => (string) $log->duration_seconds,
+            ];
+            $this->recordNotification('sync_fail', $log, $title, $body, $data);
             try {
-                $hostname = $log->server?->hostname ?? 'server #' . $log->server_id;
-                app(FcmService::class)->notifyAll(
-                    title: 'Backup Failed on ' . $hostname,
-                    body: 'Run #' . $log->id . ' lost ' . self::formatBytes((int) $log->volume_copied_bytes)
-                        . ' (' . $log->duration_seconds . 's)'
-                        . ($log->error_message ? ': ' . self::truncate($log->error_message, 80) : ''),
-                    data: [
-                        'type' => 'sync_fail',
-                        'server_id' => (string) $log->server_id,
-                        'run_id' => (string) $log->id,
-                        'volume_copied_bytes' => (string) $log->volume_copied_bytes,
-                        'duration_seconds' => (string) $log->duration_seconds,
-                    ],
-                );
+                app(FcmService::class)->notifyAll(title: $title, body: $body, data: $data);
             } catch (\Throwable $e) {
                 Log::warning('FCM notify failed: ' . $e->getMessage());
             }
@@ -93,25 +94,46 @@ class SyncLogController extends Controller
             $metric = $threshold->metric;
             $actual = $this->metricValue($metric, $log);
             $label = $this->metricLabel($metric);
+            $title = $label . ' Alert on ' . $hostname;
+            $body = 'Run #' . $log->id . ' reported ' . $this->formatMetric($metric, $actual)
+                . ' — breaches the "' . $threshold->operator . ' ' . $this->formatMetric($metric, (float) $threshold->value) . '" rule';
+            $data = [
+                'type' => 'threshold_breach',
+                'threshold_id' => (string) $threshold->id,
+                'server_id' => (string) $log->server_id,
+                'run_id' => (string) $log->id,
+                'metric' => $metric,
+                'operator' => $threshold->operator,
+                'threshold_value' => (string) $threshold->value,
+                'actual_value' => (string) $actual,
+            ];
+            $this->recordNotification('threshold_breach', $log, $title, $body, $data);
             try {
-                app(FcmService::class)->notifyAll(
-                    title: $label . ' Alert on ' . $hostname,
-                    body: 'Run #' . $log->id . ' reported ' . $this->formatMetric($metric, $actual)
-                        . ' — breaches the "' . $threshold->operator . ' ' . $this->formatMetric($metric, (float) $threshold->value) . '" rule',
-                    data: [
-                        'type' => 'threshold_breach',
-                        'threshold_id' => (string) $threshold->id,
-                        'server_id' => (string) $log->server_id,
-                        'run_id' => (string) $log->id,
-                        'metric' => $metric,
-                        'operator' => $threshold->operator,
-                        'threshold_value' => (string) $threshold->value,
-                        'actual_value' => (string) $actual,
-                    ],
-                );
+                app(FcmService::class)->notifyAll(title: $title, body: $body, data: $data);
             } catch (\Throwable $e) {
                 Log::warning('FCM threshold notify failed: ' . $e->getMessage());
             }
+        }
+    }
+
+    /**
+     * Persist an alert so it is visible on the web/desktop Notifications
+     * pages even when no FCM devices are registered. Never throws: a storage
+     * hiccup must not break the ingest response.
+     */
+    private function recordNotification(string $type, SyncLog $log, string $title, string $body, array $data): void
+    {
+        try {
+            AppNotification::create([
+                'server_id' => $log->server_id,
+                'run_id' => $log->id,
+                'type' => $type,
+                'title' => $title,
+                'body' => $body,
+                'data' => $data,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Could not persist notification: ' . $e->getMessage());
         }
     }
 

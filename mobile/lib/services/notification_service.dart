@@ -12,6 +12,7 @@ class NotificationEvent {
   final DateTime timestamp;
   final String type;
   final String? sourceKey;
+  final bool isRead;
 
   NotificationEvent({
     required this.id,
@@ -20,16 +21,30 @@ class NotificationEvent {
     DateTime? timestamp,
     this.type = 'alert',
     this.sourceKey,
+    this.isRead = false,
   }) : timestamp = timestamp ?? DateTime.now();
 
+  NotificationEvent copyWith({bool? isRead}) {
+    return NotificationEvent(
+      id: id,
+      title: title,
+      body: body,
+      timestamp: timestamp,
+      type: type,
+      sourceKey: sourceKey,
+      isRead: isRead ?? this.isRead,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'title': title,
-    'body': body,
-    'timestamp': timestamp.toIso8601String(),
-    'type': type,
-    'sourceKey': sourceKey,
-  };
+        'id': id,
+        'title': title,
+        'body': body,
+        'timestamp': timestamp.toIso8601String(),
+        'type': type,
+        'sourceKey': sourceKey,
+        'isRead': isRead,
+      };
 
   factory NotificationEvent.fromJson(Map<String, dynamic> json) {
     return NotificationEvent(
@@ -41,6 +56,7 @@ class NotificationEvent {
           DateTime.now(),
       type: (json['type'] as String?) ?? 'alert',
       sourceKey: json['sourceKey'] as String?,
+      isRead: (json['isRead'] as bool?) ?? false,
     );
   }
 }
@@ -120,6 +136,30 @@ class NotificationService {
 
   static Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
+
+    // Merge with what's already on disk before writing: the FCM background
+    // isolate has its own in-memory copy (static state is per-isolate), so a
+    // naive overwrite would wipe every event recorded by other isolates.
+    final raw = prefs.getString(_historyKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final onDisk = jsonDecode(raw) as List<dynamic>;
+        final existing = onDisk
+            .whereType<Map<String, dynamic>>()
+            .map(NotificationEvent.fromJson);
+        for (final event in existing) {
+          final duplicate = _history.any((e) => e.sourceKey != null &&
+              e.sourceKey == event.sourceKey);
+          if (!duplicate) {
+            _history.add(event);
+          }
+        }
+        _history.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      } catch (_) {
+        // Corrupt cache is not fatal; overwrite it with our copy.
+      }
+    }
+
     await prefs.setString(
       _historyKey,
       jsonEncode(_history.map((e) => e.toJson()).toList()),
@@ -179,6 +219,10 @@ class NotificationService {
     String type = 'alert',
     String? sourceKey,
   }) async {
+    // Sync with disk first: the FCM background isolate starts with an empty
+    // in-memory list, so dedup checks only work after reloading persisted
+    // events.
+    await loadHistory();
     if (sourceKey != null && _alreadyRecorded(sourceKey)) return;
     await _record(
       id: id,
