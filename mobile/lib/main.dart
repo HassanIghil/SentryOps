@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -51,9 +52,7 @@ void main() async {
         ChangeNotifierProvider(
           create: (ctx) => ServerLogsProvider(ctx.read<ApiService>()),
         ),
-        ChangeNotifierProvider(
-          create: (_) => ConnectivityService.instance,
-        ),
+        ChangeNotifierProvider(create: (_) => ConnectivityService.instance),
       ],
       child: const SentryOpsApp(),
     ),
@@ -103,18 +102,17 @@ class SentryOpsApp extends StatelessWidget {
           if (args is Map<String, dynamic>) {
             if (args.containsKey('id')) {
               return MaterialPageRoute(
-                builder: (_) => ThresholdFormScreen(
-                  threshold: AlertThreshold.fromJson(args),
-                ),
+                builder:
+                    (_) => ThresholdFormScreen(
+                      threshold: AlertThreshold.fromJson(args),
+                    ),
               );
             }
             return MaterialPageRoute(
               builder: (_) => ThresholdFormScreen(preset: args),
             );
           }
-          return MaterialPageRoute(
-            builder: (_) => const ThresholdFormScreen(),
-          );
+          return MaterialPageRoute(builder: (_) => const ThresholdFormScreen());
         }
         if (settings.name == '/notifications') {
           return MaterialPageRoute(builder: (_) => const NotificationsScreen());
@@ -147,11 +145,31 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   Map<String, dynamic>? _user;
   bool _verifyingBusy = false;
+  DateTime? _lastBackPressed;
 
   @override
   void initState() {
     super.initState();
     _loadUser();
+    PushService.pendingOpen.addListener(_onPendingNotification);
+    // A notification tapped while the app was killed sets the pending flag
+    // before the Shell exists; consume it once the first frame is up.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (PushService.hasPendingOpen) {
+        PushService.openNotifications(context);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    PushService.pendingOpen.removeListener(_onPendingNotification);
+    super.dispose();
+  }
+
+  void _onPendingNotification() {
+    if (!PushService.hasPendingOpen) return;
+    PushService.openNotifications(context);
   }
 
   Future<void> _loadUser() async {
@@ -184,186 +202,237 @@ class _ShellState extends State<Shell> {
     return Consumer<AppState>(
       builder: (context, state, _) {
         final emailVerified = _user?['email_verified_at'] != null;
-        return Scaffold(
-          // Clean frosted-glass top bar
-          appBar: AppBar(
-            title: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryContainer,
-                    borderRadius: BorderRadius.zero,
-                  ),
-                  child: const Icon(
-                    Icons.shield,
-                    color: Colors.white,
-                    size: 16,
-                  ),
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            // First back press: hint. Second press within 2s: exit the app.
+            final now = DateTime.now();
+            if (_lastBackPressed != null &&
+                now.difference(_lastBackPressed!).inMilliseconds < 2000) {
+              SystemNavigator.pop();
+              return;
+            }
+            _lastBackPressed = now;
+            HapticFeedback.mediumImpact();
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  duration: const Duration(milliseconds: 2000),
+                  content: const Text('Tap back again to exit'),
                 ),
-                const SizedBox(width: 10),
-                Text(
-                  'SentryOps',
-                  style: GoogleFonts.inter(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                    color: AppColors.onSurface,
+              );
+          },
+          child: Scaffold(
+            // Clean frosted-glass top bar
+            appBar: AppBar(
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryContainer,
+                      borderRadius: BorderRadius.zero,
+                    ),
+                    child: const Icon(
+                      Icons.shield,
+                      color: Colors.white,
+                      size: 16,
+                    ),
                   ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'SentryOps',
+                    style: GoogleFonts.inter(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                      color: AppColors.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.notifications_outlined),
+                  tooltip: 'Notifications',
+                  color: AppColors.secondary,
+                  onPressed:
+                      () => Navigator.pushNamed(context, '/notifications'),
                 ),
+                IconButton(
+                  icon: const Icon(Icons.settings_outlined),
+                  tooltip: 'Settings',
+                  color: AppColors.secondary,
+                  onPressed: () => Navigator.pushNamed(context, '/settings'),
+                ),
+                const SizedBox(width: 4),
               ],
             ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.notifications_outlined),
-                tooltip: 'Notifications',
-                color: AppColors.secondary,
-                onPressed: () => Navigator.pushNamed(context, '/notifications'),
-              ),
-              IconButton(
-                icon: const Icon(Icons.settings_outlined),
-                tooltip: 'Settings',
-                color: AppColors.secondary,
-                onPressed: () => Navigator.pushNamed(context, '/settings'),
-              ),
-              const SizedBox(width: 4),
-            ],
-          ),
-          body: Column(
-            children: [
-              Consumer<ConnectivityService>(
-                builder: (context, connectivity, _) {
-                  if (!connectivity.isOffline) {
-                    return const SizedBox.shrink();
-                  }
-                  final lastSync = connectivity.lastSuccessfulSync;
-                  final String text;
-                  if (lastSync == null) {
-                    text = 'Offline — server unreachable';
-                  } else {
-                    final isRecent =
-                        DateTime.now().difference(lastSync).inHours < 24;
-                    text = isRecent
-                        ? 'Offline — showing data from ${DateFormat('HH:mm').format(lastSync)}'
-                        : 'Offline — showing data from ${DateFormat('MMM d, HH:mm').format(lastSync)}';
-                  }
-                  return Container(
+            body: Column(
+              children: [
+                Consumer<ConnectivityService>(
+                  builder: (context, connectivity, _) {
+                    if (!connectivity.isOffline) {
+                      return const SizedBox.shrink();
+                    }
+                    final lastSync = connectivity.lastSuccessfulSync;
+                    final String text;
+                    if (lastSync == null) {
+                      text = 'Offline — server unreachable';
+                    } else {
+                      final isRecent =
+                          DateTime.now().difference(lastSync).inHours < 24;
+                      text =
+                          isRecent
+                              ? 'Offline — showing data from ${DateFormat('HH:mm').format(lastSync)}'
+                              : 'Offline — showing data from ${DateFormat('MMM d, HH:mm').format(lastSync)}';
+                    }
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      color: Colors.amber.shade100,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.wifi_off,
+                            size: 18,
+                            color: Colors.amber.shade900,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              text,
+                              style: GoogleFonts.inter(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.amber.shade900,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                if (!emailVerified && _user != null)
+                  Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 10,
                     ),
-                    color: Colors.amber.shade100,
+                    color: Colors.orange.shade50,
                     child: Row(
                       children: [
                         Icon(
-                          Icons.wifi_off,
+                          Icons.warning_amber_rounded,
                           size: 18,
-                          color: Colors.amber.shade900,
+                          color: Colors.orange.shade700,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            text,
+                            'Email not verified',
                             style: GoogleFonts.inter(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: Colors.amber.shade900,
+                              color: Colors.orange.shade800,
                             ),
+                          ),
+                        ),
+                        SizedBox(
+                          height: 32,
+                          child: TextButton(
+                            onPressed:
+                                _verifyingBusy ? null : _resendVerification,
+                            child:
+                                _verifyingBusy
+                                    ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                    : Text(
+                                      'Verify',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                           ),
                         ),
                       ],
                     ),
-                  );
-                },
-              ),
-              if (!emailVerified && _user != null)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  color: Colors.orange.shade50,
-                  child: Row(
-                    children: [
-                      Icon(Icons.warning_amber_rounded, size: 18, color: Colors.orange.shade700),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Email not verified',
-                          style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.orange.shade800),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 32,
-                        child: TextButton(
-                          onPressed: _verifyingBusy ? null : _resendVerification,
-                          child: _verifyingBusy
-                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                              : Text('Verify', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700)),
-                        ),
-                      ),
-                    ],
                   ),
-                ),
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  transitionBuilder: (child, animation) {
-                    return FadeTransition(opacity: animation, child: child);
-                  },
-                  child: IndexedStack(
-                    key: ValueKey<int>(state.selectedTab),
-                    index: state.selectedTab,
-                    children: const [
-                      DashboardScreen(),
-                      ThresholdsScreen(),
-                      InsightsScreen(),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: state.selectedTab,
-            onDestinationSelected: (i) => state.selectedTab = i,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.dashboard_outlined),
-                selectedIcon: Icon(Icons.dashboard),
-                label: 'Overview',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.tune_outlined),
-                selectedIcon: Icon(Icons.tune),
-                label: 'Thresholds',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.auto_awesome_outlined),
-                selectedIcon: Icon(Icons.auto_awesome),
-                label: 'AI Insights',
-              ),
-            ],
-          ),
-          floatingActionButton:
-              state.selectedTab == 1
-                  ? FloatingActionButton.extended(
-                    onPressed: () async {
-                      final result = await Navigator.pushNamed(
-                        context,
-                        '/thresholds/new',
-                      );
-                      if (result == true && context.mounted) {
-                        // Trigger state refresh in threshold list
-                      }
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    transitionBuilder: (child, animation) {
+                      return FadeTransition(opacity: animation, child: child);
                     },
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add Rule'),
-                  )
-                  : null,
+                    child: IndexedStack(
+                      key: ValueKey<int>(state.selectedTab),
+                      index: state.selectedTab,
+                      children: const [
+                        DashboardScreen(),
+                        ThresholdsScreen(),
+                        InsightsScreen(),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: state.selectedTab,
+              onDestinationSelected: (i) => state.selectedTab = i,
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.dashboard_outlined),
+                  selectedIcon: Icon(Icons.dashboard),
+                  label: 'Overview',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.tune_outlined),
+                  selectedIcon: Icon(Icons.tune),
+                  label: 'Thresholds',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.auto_awesome_outlined),
+                  selectedIcon: Icon(Icons.auto_awesome),
+                  label: 'AI Insights',
+                ),
+              ],
+            ),
+            floatingActionButton:
+                state.selectedTab == 1
+                    ? FloatingActionButton.extended(
+                      onPressed: () async {
+                        final result = await Navigator.pushNamed(
+                          context,
+                          '/thresholds/new',
+                        );
+                        if (result == true && context.mounted) {
+                          // Trigger state refresh in threshold list
+                        }
+                      },
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add Rule'),
+                    )
+                    : null,
+          ),
         );
       },
     );
-}
+  }
 }

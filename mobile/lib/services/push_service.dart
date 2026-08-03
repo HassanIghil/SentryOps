@@ -27,18 +27,59 @@ Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
   );
 }
 
+/// Tracks a pending "open notifications page" request from a push tap.
+/// Always notifies listeners on [request], even if the flag was already set,
+/// so no tap is ever lost.
+class PendingOpen extends ChangeNotifier {
+  bool _flag = false;
+
+  bool get isSet => _flag;
+
+  void request() {
+    _flag = true;
+    notifyListeners();
+  }
+
+  bool consume() {
+    if (!_flag) return false;
+    _flag = false;
+    return true;
+  }
+}
+
 class PushService {
   static FirebaseMessaging? _messaging;
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
 
-  static bool get _supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+  /// Set when the user taps a push notification but the app cannot navigate
+  /// safely yet (cold start, or currently on the login/splash screens). The
+  /// Shell listens to this and opens the Notifications page from its own
+  /// context, guaranteeing a sane navigation stack.
+  static final PendingOpen pendingOpen = PendingOpen();
+
+  static bool _alreadyOpened = false;
+
+  /// Open the Notifications page on top of the Shell. Safe to call multiple
+  /// times: duplicates are ignored while the page is already open, and
+  /// nothing happens unless a notification tap is pending.
+  static Future<void> openNotifications(BuildContext shellContext) async {
+    if (_alreadyOpened) return;
+    if (!pendingOpen.consume()) return;
+    _alreadyOpened = true;
+    await Navigator.pushNamed(shellContext, '/notifications');
+    _alreadyOpened = false;
+  }
+
+  static bool get hasPendingOpen => pendingOpen.isSet;
+
+  static bool get isSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   /// Initialize Firebase + FCM and wire message handlers.
   /// Call once at app startup, before runApp.
-  /// No-op on web (FCM is a native-mobile channel).
+  /// No-op on web/desktop (FCM is a native-mobile channel).
   static Future<void> init() async {
-    if (!_supported) return;
+    if (!isSupported) return;
     await Firebase.initializeApp();
     _messaging = FirebaseMessaging.instance;
 
@@ -56,7 +97,7 @@ class PushService {
 
   /// Send the device FCM token to the backend so pushes can target this phone.
   static Future<void> registerToken(ApiService api) async {
-    if (!_supported) return;
+    if (!isSupported) return;
     final token = await _currentToken();
     if (token == null) return;
     await api.registerDevice(token, Platform.isIOS ? 'ios' : 'android');
@@ -64,7 +105,7 @@ class PushService {
 
   /// Remove this device from the backend (call on logout).
   static Future<void> unregisterToken(ApiService api) async {
-    if (!_supported) return;
+    if (!isSupported) return;
     final token = await _currentToken();
     if (token == null) return;
     await api.unregisterDevice(token);
@@ -95,14 +136,14 @@ class PushService {
 
   static void _onOpened(RemoteMessage message) {
     _recordTapped(message);
-    navigatorKey.currentState?.pushNamed('/notifications');
+    pendingOpen.request();
   }
 
   static Future<void> _handleInitialMessage() async {
     final message = await _messaging?.getInitialMessage();
     if (message != null) {
       await _recordTapped(message);
-      navigatorKey.currentState?.pushNamed('/notifications');
+      pendingOpen.request();
     }
   }
 
