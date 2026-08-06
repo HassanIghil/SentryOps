@@ -38,6 +38,9 @@ class ApiService {
   late final Dio _dio;
   late final Future<void> _sessionReady;
 
+  Map<String, dynamic>? _userCache;
+  Future<void>? _userRefreshInFlight;
+
   ApiService() {
     _dio = Dio(
       BaseOptions(
@@ -93,6 +96,10 @@ class ApiService {
   }
 
   bool get hasToken => _dio.options.headers.containsKey('Authorization');
+
+  /// The user payload from the last successful fetch or login, or null if
+  /// the session has not loaded it yet. Never hits the network.
+  Map<String, dynamic>? get cachedUser => _userCache;
 
   /// Completes when the persisted session (if any) has been restored into
   /// the request headers.
@@ -165,6 +172,7 @@ class ApiService {
     } on DioException catch (e) {
       final status = e.response?.statusCode;
       if (status == 401 || status == 403) {
+        _userCache = null;
         await _clearToken();
         return SessionStatus.invalid;
       }
@@ -202,6 +210,7 @@ class ApiService {
       if (token != null) {
         _dio.options.headers['Authorization'] = 'Bearer $token';
         await _writeToken(token);
+        _userCache = data['user'] as Map<String, dynamic>?;
         return LoginResult(
           success: true,
           token: token,
@@ -227,6 +236,7 @@ class ApiService {
       if (token != null) {
         _dio.options.headers['Authorization'] = 'Bearer $token';
         await _writeToken(token);
+        _userCache = data['user'] as Map<String, dynamic>?;
         return LoginResult(
           success: true,
           token: token,
@@ -252,6 +262,7 @@ class ApiService {
       if (token != null) {
         _dio.options.headers['Authorization'] = 'Bearer $token';
         await _writeToken(token);
+        _userCache = data['user'] as Map<String, dynamic>?;
         return LoginResult(
           success: true,
           token: token,
@@ -266,14 +277,32 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>?> getUser() async {
-    if (!hasToken) return null;
+    final cached = _userCache;
+    if (cached != null) {
+      // Return the cache instantly; refresh in the background so profile
+      // details (e.g. email verification) stay fresh without blocking UI.
+      _userRefreshInFlight ??= _fetchUser().then<void>((_) {
+        _userRefreshInFlight = null;
+      }).catchError((Object _) {
+        _userRefreshInFlight = null;
+      });
+      return cached;
+    }
+    return _fetchUser();
+  }
+
+  Future<Map<String, dynamic>?> _fetchUser() async {
+    if (!hasToken) return _userCache;
     await _sessionReady;
     final url = await baseUrl;
     try {
       final res = await _dio.get('$url/api/auth/user');
-      return res.data['user'] as Map<String, dynamic>?;
+      final user = res.data['user'] as Map<String, dynamic>?;
+      if (user != null) _userCache = user;
+      return user;
     } on DioException {
-      return null;
+      // Keep whatever cache exists (or null) rather than failing the caller.
+      return _userCache;
     }
   }
 
@@ -309,6 +338,43 @@ class ApiService {
     }
   }
 
+  Future<String?> changePassword(String currentPassword, String newPassword) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      await _dio.post(
+        '$url/api/auth/change-password',
+        data: {
+          'current_password': currentPassword,
+          'password': newPassword,
+          'password_confirmation': newPassword,
+        },
+      );
+      return null;
+    } on DioException catch (e) {
+      return e.response?.data?['errors']?['current_password']?[0] ??
+          e.response?.data?['errors']?['password']?[0] ??
+          e.response?.data?['message'] ??
+          'Password change failed.';
+    }
+  }
+
+  Future<void> setPushAlertsEnabled(bool enabled) async {
+    await _sessionReady;
+    final url = await baseUrl;
+    try {
+      final res = await _dio.post(
+        '$url/api/auth/settings/push-alerts',
+        data: {'enabled': enabled},
+      );
+      final user = res.data?['user'] as Map<String, dynamic>?;
+      if (user != null) _userCache = user;
+    } on DioException {
+      // Best effort; the local SharedPreferences cache stays authoritative
+      // until the next successful sync.
+    }
+  }
+
   Future<bool> resendVerification(String email) async {
     final url = await baseUrl;
     try {
@@ -330,6 +396,7 @@ class ApiService {
   }
 
   Future<void> logout() async {
+    _userCache = null;
     await _clearToken();
   }
 

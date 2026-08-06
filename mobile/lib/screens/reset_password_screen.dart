@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../l10n/generated/app_localizations.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/auth_scaffold.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   final String email;
@@ -18,15 +20,53 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   final _confirm = TextEditingController();
   bool _loading = false;
   bool _done = false;
+  bool _obscure = true;
+  bool _obscureConfirm = true;
   String? _error;
 
+  @override
+  void dispose() {
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  int get _strength {
+    final p = _password.text;
+    if (p.length < 8) return 0;
+    var score = 1;
+    if (p.length >= 12) score++;
+    if (RegExp(r'[A-Z]').hasMatch(p) && RegExp(r'[a-z]').hasMatch(p)) score++;
+    if (RegExp(r'\d').hasMatch(p)) score++;
+    if (RegExp(r'[^A-Za-z0-9]').hasMatch(p)) score++;
+    return score.clamp(1, 4);
+  }
+
+  String get _strengthLabel => switch (_strength) {
+        1 => AppLocalizations.of(context).strengthWeak,
+        2 => AppLocalizations.of(context).strengthFair,
+        3 => AppLocalizations.of(context).strengthGood,
+        _ => AppLocalizations.of(context).strengthStrong,
+      };
+
+  Color get _strengthColor => switch (_strength) {
+        1 => AppColors.error,
+        2 => Colors.orange.shade700,
+        3 => AppColors.tertiary,
+        _ => AppColors.success,
+      };
+
+  bool get _matches =>
+      _confirm.text.isNotEmpty && _password.text == _confirm.text;
+
   Future<void> _submit() async {
-    if (_password.text.isEmpty || _password.text.length < 8) {
-      setState(() => _error = 'Password must be at least 8 characters.');
+    final l10n = AppLocalizations.of(context);
+    if (_password.text.length < 8) {
+      setState(() => _error = l10n.passwordMin8);
       return;
     }
-    if (_password.text != _confirm.text) {
-      setState(() => _error = 'Passwords do not match.');
+    if (!_matches) {
+      setState(() => _error = l10n.passwordsDoNotMatch);
       return;
     }
     setState(() { _loading = true; _error = null; });
@@ -41,100 +81,257 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    _password.dispose();
-    _confirm.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Set New Password')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 400),
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: AppColors.outline.withValues(alpha: 0.4)),
-            ),
-            child: _done ? _successView() : _formView(),
-          ),
+  InputDecoration _fieldDecoration({
+    required String label,
+    required IconData icon,
+    required bool obscure,
+    required VoidCallback onToggle,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icon, size: 20),
+      suffixIcon: IconButton(
+        tooltip: obscure ? 'Show password' : 'Hide password',
+        icon: Icon(
+          obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          size: 20,
+          color: AppColors.secondary,
         ),
+        onPressed: onToggle,
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      filled: true,
+      fillColor: AppColors.surfaceContainer,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: AppColors.outline.withValues(alpha: 0.35)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: AppColors.outline.withValues(alpha: 0.35)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide:
+            BorderSide(color: AppColors.primary.withValues(alpha: 0.5), width: 1.5),
       ),
     );
   }
 
+  @override
+  Widget build(BuildContext context) {
+    return AuthScaffold(
+      showBack: true,
+      child: _done ? _successView() : _formView(),
+    );
+  }
+
+  Widget _formView() {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Icon(Icons.lock_reset, size: 44, color: AppColors.primary),
+        const SizedBox(height: 20),
+        Text(
+          l10n.setNewPassword,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+              fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l10n.createNewPasswordFor(widget.email),
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+              fontSize: 14, color: AppColors.secondary, height: 1.4),
+        ),
+        const SizedBox(height: 28),
+        TextField(
+          controller: _password,
+          obscureText: _obscure,
+          style: GoogleFonts.inter(fontSize: 14),
+          decoration: _fieldDecoration(
+            label: l10n.newPassword,
+            icon: Icons.lock_outlined,
+            obscure: _obscure,
+            onToggle: () => setState(() => _obscure = !_obscure),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (_password.text.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _strengthMeter(),
+        ],
+        const SizedBox(height: 16),
+        TextField(
+          controller: _confirm,
+          obscureText: _obscureConfirm,
+          style: GoogleFonts.inter(fontSize: 14),
+          decoration: _fieldDecoration(
+            label: l10n.confirmPassword,
+            icon: Icons.lock_outlined,
+            obscure: _obscureConfirm,
+            onToggle: () => setState(() => _obscureConfirm = !_obscureConfirm),
+          ),
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _submit(),
+        ),
+        if (_confirm.text.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(
+                _matches ? Icons.check_circle : Icons.error_outline,
+                size: 15,
+                color: _matches ? AppColors.success : AppColors.error,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                _matches ? l10n.passwordsMatch : l10n.passwordsDoNotMatch,
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: _matches ? AppColors.success : AppColors.error,
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.errorContainer.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.error.withValues(alpha: 0.2)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline, color: AppColors.error, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    style: GoogleFonts.inter(
+                        color: AppColors.error,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 24),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: FilledButton(
+            onPressed: _loading ? null : _submit,
+            style: FilledButton.styleFrom(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              backgroundColor: AppColors.primary,
+            ),
+            child: _loading
+                ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2.5),
+                  )
+                : Text(
+                    l10n.resetPassword,
+                    style: GoogleFonts.inter(
+                        fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.shield_outlined,
+                size: 14, color: AppColors.secondary.withValues(alpha: 0.8)),
+            const SizedBox(width: 6),
+            Text(
+              l10n.minimum8Chars,
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: AppColors.secondary.withValues(alpha: 0.8),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _strengthMeter() {
+    final strength = _strength;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: strength / 4,
+                  minHeight: 5,
+                  backgroundColor: AppColors.surfaceContainerHigh,
+                  valueColor: AlwaysStoppedAnimation(_strengthColor),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              _strengthLabel,
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: _strengthColor,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _successView() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.check_circle, size: 64, color: AppColors.success),
+        Icon(Icons.check_circle_rounded, size: 72, color: AppColors.success),
         const SizedBox(height: 16),
-        Text('Password Reset!', style: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.w800)),
+        Text(
+          l10n.passwordResetTitle,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+              fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+        ),
         const SizedBox(height: 8),
-        Text('Your password has been updated successfully.', textAlign: TextAlign.center,
-            style: GoogleFonts.inter(fontSize: 14, color: AppColors.secondary)),
+        Text(
+          l10n.passwordUpdatedSuccess,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(fontSize: 14, color: AppColors.secondary, height: 1.4),
+        ),
         const SizedBox(height: 24),
         SizedBox(
           width: double.infinity,
           height: 48,
           child: FilledButton(
             onPressed: () => Navigator.of(context).popUntil((route) => route.isFirst),
-            child: const Text('Back to Sign In'),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _formView() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.lock_reset, size: 48, color: AppColors.primary),
-        const SizedBox(height: 20),
-        Text('Set New Password', style: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 8),
-        Text('Enter your new password for ${widget.email}', textAlign: TextAlign.center,
-            style: GoogleFonts.inter(fontSize: 14, color: AppColors.secondary, height: 1.4)),
-        const SizedBox(height: 24),
-        TextField(
-          controller: _password,
-          obscureText: true,
-          decoration: const InputDecoration(
-            labelText: 'New Password',
-            prefixIcon: Icon(Icons.lock_outlined),
-          ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _confirm,
-          obscureText: true,
-          decoration: const InputDecoration(
-            labelText: 'Confirm Password',
-            prefixIcon: Icon(Icons.lock_outlined),
-          ),
-          onSubmitted: (_) => _submit(),
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: 12),
-          Text(_error!, style: GoogleFonts.inter(color: AppColors.error, fontSize: 13)),
-        ],
-        const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: FilledButton(
-            onPressed: _loading ? null : _submit,
-            child: _loading
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Text('Reset Password'),
+            style: FilledButton.styleFrom(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+            child: Text(l10n.backToSignIn),
           ),
         ),
       ],

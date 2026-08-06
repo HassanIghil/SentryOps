@@ -22,6 +22,21 @@ class DashboardProvider extends ChangeNotifier {
   List<FlSpot> _volumePoints = [];
   List<FlSpot> get volumePoints => List.unmodifiable(_volumePoints);
 
+  List<String> _volumeDayLabels = [];
+  List<String> get volumeDayLabels => List.unmodifiable(_volumeDayLabels);
+
+  List<int> _volumeFailedCounts = [];
+  List<int> get volumeFailedCounts => List.unmodifiable(_volumeFailedCounts);
+
+  double _volumeAverage = 0;
+  double get volumeAverage => _volumeAverage;
+
+  double _volumePeak = 0;
+  double get volumePeak => _volumePeak;
+
+  double _volumeTrendDelta = 0;
+  double get volumeTrendDelta => _volumeTrendDelta;
+
   String _volumeCaption = '7 days, GB';
   String get volumeCaption => _volumeCaption;
 
@@ -69,15 +84,21 @@ class DashboardProvider extends ChangeNotifier {
     final daily = (stats['daily'] as List?) ?? [];
     final recentRuns = (stats['recent_runs'] as List?) ?? [];
     final rawVolumes = <double>[];
+    final labels = <String>[];
+    final failedCounts = <int>[];
     if (daily.length >= 2) {
       final orderedDaily = daily.reversed.toList();
       for (var i = 0; i < orderedDaily.length; i++) {
         rawVolumes.add(_asDouble(orderedDaily[i]['total_volume']));
+        labels.add(_dayLabel(orderedDaily[i]['date'] as String?));
+        failedCounts.add(_asInt(orderedDaily[i]['failed_count']));
       }
     } else {
       final runs = recentRuns.take(30).toList();
       for (var i = 0; i < runs.length; i++) {
         rawVolumes.add(_asDouble(runs[i]['volume_copied_bytes']));
+        labels.add(_runLabel(runs[i]['started_at'] as String?, i));
+        failedCounts.add(runs[i]['status'] == 'failed' ? 1 : 0);
       }
     }
 
@@ -90,9 +111,44 @@ class DashboardProvider extends ChangeNotifier {
         .map((e) => FlSpot(e.key.toDouble(), e.value / divisor))
         .toList();
 
+    final sum = rawVolumes.fold<double>(0, (a, b) => a + b);
+    final avg = rawVolumes.isEmpty ? 0.0 : sum / rawVolumes.length;
+    final peak =
+        rawVolumes.isEmpty ? 0.0 : rawVolumes.fold<double>(0, (a, b) => a > b ? a : b);
+    final first = rawVolumes.isEmpty ? 0.0 : rawVolumes.first;
+    final last = rawVolumes.isEmpty ? 0.0 : rawVolumes.last;
+    final trend = first == 0
+        ? (last > 0 ? 100.0 : 0.0)
+        : (last - first) / first * 100;
+
     _stats = stats;
     _volumePoints = points;
+    _volumeDayLabels = labels;
+    _volumeFailedCounts = failedCounts;
+    _volumeAverage = avg / divisor;
+    _volumePeak = peak / divisor;
+    _volumeTrendDelta = trend;
     _volumeCaption = '$rangeLabel, $unit';
+  }
+
+  String _dayLabel(String? isoDate) {
+    if (isoDate == null) return '';
+    final d = DateTime.tryParse(isoDate);
+    if (d == null) return '';
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return '${weekdays[d.weekday - 1]} ${d.day}';
+  }
+
+  String _runLabel(String? iso, int index) {
+    final d = DateTime.tryParse(iso ?? '');
+    if (d == null) return '#${index + 1}';
+    return '${d.hour}:${d.minute.toString().padLeft(2, '0')}';
+  }
+
+  int _asInt(dynamic value, {int fallback = 0}) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? fallback;
   }
 
   double _asDouble(dynamic value, {double fallback = 0}) {

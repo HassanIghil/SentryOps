@@ -1,0 +1,464 @@
+{
+  "@@locale": "en",
+  "tagline": "AI-powered backup monitoring",
+
+  "enterEmailAddress": "Enter your email address.",
+  "enterValidEmail": "Enter a valid email address.",
+  "authErrorTryAgain": "Authentication error. Try again.",
+  "invalidEmailOrPassword": "Invalid email or password",
+  "emailAddress": "Email Address",
+  "accessPassword": "Access Password",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "forgotPasswordQ": "Forgot Password?",
+  "signIn": "Sign In",
+  "protectedByTwoFactor": "Protected by two-factor authentication",
+
+  "forgotPassword": "Forgot Password",
+  "forgotPasswordSubtitle": "Enter your email address and we'll send you a reset code.",
+  "sendResetCode": "Send Reset Code",
+  "checkYourEmail": "Check Your Email",
+  "otpSentMessage": "If an account exists for {email}, a 6-digit reset code has been sent.\nEnter it below.",
+  "@otpSentMessage": {
+    "placeholders": {
+      "email": { "type": "String" }
+    }
+  },
+  "failedToSendReset": "Failed to send reset email.",
+  "enterResetCode": "Enter the reset code from your email.",
+  "continueAction": "Continue",
+  "resendCode": "Resend Code",
+  "resendCodeCountdown": "Resend Code (0:{seconds})",
+  "@resendCodeCountdown": {
+    "placeholders": {
+      "seconds": { "type": "String" }
+    }
+  },
+  "changeEmail": "Change Email",
+  "codeExpires30": "Code expires in 30 minutes",
+
+  "twoFactorAuth": "Two-Factor Auth",
+  "enterAuthCode": "Enter the 6-digit code from your authenticator app.",
+  "invalidCode": "Invalid code.",
+  "enterRecoveryCode": "Enter a recovery code.",
+  "invalidRecoveryCode": "Invalid recovery code.",
+  "useRecoveryCode": "Use a Recovery Code",
+  "recoveryCode": "Recovery Code",
+  "recoveryCodeHint": "XXXXX-XXXXX",
+  "verifyRecoveryCode": "Verify Recovery Code",
+  "useAuthenticatorCode": "Use Authenticator Code",
+
+  "enter6DigitCode": "Enter the 6-digit code from your email.",
+  "emailVerifiedSuccess": "Email verified successfully!",
+  "verificationCodeSent": "A verification code was sent to {email}.\nEnter it below.",
+  "@verificationCodeSent": {
+    "placeholders": {
+      "email": { "type": "String" }
+    }
+  },
+  "codeResent": "Code resent!",
+  "verifyEmail": "Verify Email",
+  "emailVerified": "Email Verified",
+
+  "passwordMin8": "Password must be at least 8 characters.",
+  "newPasswordMin8": "New password must be at least 8 characters.",
+  "passwordsDoNotMatch": "Passwords do not match.",
+  "passwordsMatch": "Passwords match",
+  "setNewPassword": "Set New Password",
+  "createNewPasswordFor": "Create a new password for {email}",
+  "@createNewPasswordFor": {
+    "placeholders": {
+      "email": { "type": "String" }
+    }
+  },
+  "newPassword": "New Password",
+  "confirmPassword": "Confirm Password",
+  "resetPassword": "Reset Password",
+  "minimum8Chars": "Minimum 8 characters",
+  "strengthWeak": "Weak",
+  "strengthFair": "Fair",
+  "strengthGood": "Good",
+  "strengthStrong": "Strong",
+  "passwordResetTitle": "Password Reset!",
+  "passwordUpdatedSuccess": "Your password has been updated successfully.",
+  "backToSignIn": "Back to Sign In",
+  "resetFailed": "Reset failed.",
+
+  "enterCurrentPassword": "Enter your current password.",
+  "changePassword": "Change Password",
+  "changePasswordTitle": "Password Updated!",
+  "changePasswordSubtitle": "Your password has been changed successfully.",
+  "changePasswordHint": "Use at least 8 characters for your new password.",
+  "currentPassword": "Current Password",
+  "updatePassword": "Update Password",
+  "done": "Done",
+
+  "tapBackAgainToExit": "Tap back again to exit",
+  "notifications": "Notifications",
+  "settings": "Settings",
+  "offlineServerUnreachable": "Offline — server unreachable",
+  "offlineShowingDataTime": "Offline — showing data from {time}",
+  "@offlineShowingDataTime": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "emailNotVerified": "Email not verified",
+  "verify": "Verify",
+  "overview": "Overview",
+  "thresholds": "Thresholds",
+  "aiInsights": "AI Insights",
+  "addRule": "Add Rule",
+
+  "refresh": "Refresh",
+  "clearAll": "Clear all",
+  "markAllRead": "Mark all read",
+  "notificationsCleared": "Notifications cleared",
+  "serverUnreachableLocal": "Server unreachable — showing on-device history",
+  "requestFailed": "Request failed ({code})",
+  "@requestFailed": {
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
+  "noAlerts": "No alerts",
+  "allSystemsOperational": "All systems operational",
+  "noAlertsDevice": "No alerts recorded on this device",
+
+  "failedToSync": "Failed to sync dashboard",
+  "unknownError": "Unknown error",
+  "retry": "Retry",
+  "supervisedServers": "Supervised Servers",
+  "onlineCount": "{count} online",
+  "@onlineCount": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "backupVolumeHistory": "Backup Volume History",
+  "syncRuns": "Sync Runs",
+  "failed": "Failed",
+  "copied": "Copied",
+  "hostColon": "Host: {hostname}",
+  "@hostColon": {
+    "placeholders": {
+      "hostname": { "type": "String" }
+    }
+  },
+  "lastSyncLine": "Last Sync: {date} - {runs} runs, {failed} failed",
+  "@lastSyncLine": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "runs": { "type": "String" },
+      "failed": { "type": "String" }
+    }
+  },
+  "riskScore": "Risk {score}%",
+  "@riskScore": {
+    "placeholders": {
+      "score": { "type": "String" }
+    }
+  },
+  "never": "never",
+  "noVolumeData": "No volume data yet.",
+  "syncRunsRecord": "Sync runs begin recording here.",
+  "backupThroughput": "Backup throughput",
+  "tapAnyPoint": "Tap any point for full details",
+  "vsStart": "vs start",
+  "failedRuns": "{count} failed run(s)",
+  "@failedRuns": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "avgLabel": "Avg {value} {unit}",
+  "@avgLabel": {
+    "placeholders": {
+      "value": { "type": "String" },
+      "unit": { "type": "String" }
+    }
+  },
+  "peakLabel": "Peak {value} {unit}",
+  "@peakLabel": {
+    "placeholders": {
+      "value": { "type": "String" },
+      "unit": { "type": "String" }
+    }
+  },
+  "failedDays": "Failed days",
+  "dayX": "Day {day}",
+  "@dayX": {
+    "placeholders": {
+      "day": { "type": "String" }
+    }
+  },
+
+  "deleteRuleQ": "Delete Rule?",
+  "deleteRuleConfirm": "Are you sure you want to permanently delete this alert threshold rule?",
+  "cancel": "Cancel",
+  "confirm": "Confirm",
+  "or": "or",
+  "delete": "Delete",
+  "deleteFailed": "Failed to delete threshold rule",
+  "alertThresholds": "Alert Thresholds",
+  "noRules": "No Rules Configured",
+  "noRulesSubtitle": "Tap the Add button below to define backup threshold parameters.",
+  "backupVolume": "Backup Volume",
+  "syncDuration": "Sync Duration",
+  "diskFree": "Disk Free Space",
+  "opLessThan": "less than",
+  "opGreaterThan": "greater than",
+  "opLessOrEqual": "less or equal",
+  "opGreaterOrEqual": "greater or equal",
+  "opEqual": "equal",
+  "serverIdLabel": "Server ID: {id}",
+  "@serverIdLabel": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "globalRule": "Global Rule",
+  "alertIfLine": "Alert if {metric} is {operator} {value} {unit}",
+  "@alertIfLine": {
+    "placeholders": {
+      "metric": { "type": "String" },
+      "operator": { "type": "String" },
+      "value": { "type": "String" },
+      "unit": { "type": "String" }
+    }
+  },
+  "active": "Active",
+  "paused": "Paused",
+  "deleteRule": "Delete rule",
+
+  "backupVolumeMetric": "Backup Volume",
+  "syncDurationSeconds": "Sync Duration (Seconds)",
+  "diskFreePercent": "Disk Free Space (%)",
+  "failureRate": "Failure Rate (%)",
+  "opLt": "<  Less Than",
+  "opGt": ">  Greater Than",
+  "opLte": "≤  Less Than or Equal",
+  "opGte": "≥  Greater Than or Equal",
+  "opEq": "=  Equal To",
+  "storedAsBytes": "Stored as bytes on the server.",
+  "equalsBytes": "= {value} bytes (raw)",
+  "@equalsBytes": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "selectServerFirst": "Please select a server first.",
+  "errorColon": "Error: {error}",
+  "@errorColon": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "editAlertRule": "Edit Alert Rule",
+  "createAlertRule": "Create Alert Rule",
+  "alertConditions": "Alert Conditions",
+  "conditionsSubtitle": "Set the guardrails that keep backups and servers within healthy bounds.",
+  "targetServer": "Target Server",
+  "serverRequired": "Server is required",
+  "conditionMetric": "Condition Metric",
+  "conditionOperator": "Condition Operator",
+  "thresholdValue": "Threshold Value",
+  "enterThresholdHint": "Enter numerical threshold value",
+  "required": "Required",
+  "mustBeNumber": "Must be a valid number",
+  "zeroOrGreater": "Must be zero or greater",
+  "activeRule": "Active Rule",
+  "deactivatePauses": "Deactivating will pause alert evaluations",
+  "updateAlertRule": "Update Alert Rule",
+  "saveAlertRule": "Save Alert Rule",
+
+  "noRecentObservation": "No recent observation",
+  "justNow": "Just now",
+  "mAgo": "{minutes}m ago",
+  "@mAgo": {
+    "placeholders": {
+      "minutes": { "type": "int" }
+    }
+  },
+  "hAgo": "{hours}h ago",
+  "@hAgo": {
+    "placeholders": {
+      "hours": { "type": "int" }
+    }
+  },
+  "dAgo": "{days}d ago",
+  "@dAgo": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "aiServiceOffline": "AI Service Offline",
+  "aiMonitoring": "AI is monitoring your servers",
+  "aiAnalyzing": "Recent telemetry is being analyzed for risk and drift.",
+  "confidenceLabel": "Confidence {value}%",
+  "@confidenceLabel": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "healthy": "Healthy",
+  "atRisk": "At Risk",
+  "critical": "Critical",
+  "priorityServers": "Priority Servers",
+  "allServersHealthy": "All servers healthy, no action needed",
+  "recommendedThresholds": "Recommended Thresholds",
+  "need14Days": "Collect 14+ days of data for recommendations",
+  "detectedAnomalies": "Detected Anomalies",
+  "noAnomalies": "No anomalies detected",
+  "forecastPressure": "Forecast & Pressure",
+  "serverLabel": "Server {id}",
+  "@serverLabel": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "high": "HIGH",
+  "medium": "MEDIUM",
+  "low": "LOW",
+  "anomaliesCount": "{count} anomalies",
+  "@anomaliesCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "failedCount": "{count} failed",
+  "@failedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "signalLabel": "Signal",
+  "reviewTelemetry": "Review recent telemetry",
+  "applied": "Applied",
+  "suppressed": "Suppressed",
+  "applyAlert": "Apply Alert",
+  "suppress": "Suppress",
+  "details": "Details",
+  "createRule": "Create Rule",
+  "anomaly": "Anomaly",
+  "statisticalAnomaly": "Statistical anomaly detected",
+  "rootCause": "Root cause: {cause}",
+  "@rootCause": {
+    "placeholders": {
+      "cause": { "type": "String" }
+    }
+  },
+  "rootCauseTitle": "Root cause",
+  "noRootCause": "No root cause estimate available.",
+  "less": "Less",
+  "forecastNeedsData": "Forecast needs more telemetry",
+  "diskPressure": "Disk pressure",
+  "projectedUsage": "{value}% projected usage",
+  "@projectedUsage": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "disk80Warning": "Disk will reach 80% soon. Plan expansion.",
+  "planExpansion": "Plan Expansion",
+  "suppressSignal": "Suppress signal",
+  "reason": "Reason",
+  "whyIgnored": "Why should this be ignored?",
+  "noRecommendation": "No recommendation is available to suppress.",
+  "recommendationSuppressed": "Recommendation suppressed.",
+  "couldNotSuppress": "Could not suppress.",
+  "noThresholdRecommendation": "No threshold recommendation is available for this server.",
+  "alertRuleCreated": "Alert rule created successfully.",
+  "couldNotCreateAlert": "Could not create alert. It may already be applied.",
+  "couldNotCreateAlertError": "Could not create alert: {error}",
+  "@couldNotCreateAlertError": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "signalSuppressed": "Signal suppressed successfully.",
+  "suppressError": "Could not suppress signal: {error}",
+  "@suppressError": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "unknown": "Unknown",
+
+  "serverDetails": "Server Details",
+  "couldNotLoadLogs": "Could not load sync logs",
+  "storage": "STORAGE",
+  "aiRisk": "AI RISK",
+  "syncStats": "SYNC STATS",
+  "success": "Success",
+  "failureRisk": "Failure Risk",
+  "day14History": "14-Day Volume History",
+  "volumeCopied": "Volume copied",
+  "today": "Today",
+  "daysAgo": "-{days}d",
+  "@daysAgo": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "recentSyncOps": "Recent Sync Operations",
+  "last20": "last 20",
+  "noSyncLogs": "No sync logs available.",
+  "errorDetails": "Error Details",
+  "close": "Close",
+  "transferred": "{size} transferred",
+  "@transferred": {
+    "placeholders": {
+      "size": { "type": "String" }
+    }
+  },
+  "durationLine": "Duration: {seconds}s - {mbps} Mbps",
+  "@durationLine": {
+    "placeholders": {
+      "seconds": { "type": "String" },
+      "mbps": { "type": "String" }
+    }
+  },
+
+  "settingsTitle": "Settings",
+  "preferences": "PREFERENCES",
+  "pushAlerts": "Push Alerts",
+  "pushAlertsSubtitle": "Receive warnings for threshold breaches",
+  "language": "Language",
+  "languageEnglish": "English",
+  "languageFrench": "French",
+  "systemLanguage": "System default",
+  "account": "ACCOUNT",
+  "changePasswordSubtitle": "Update your account password",
+  "copilot": "COPILOT",
+  "aiCopilotSuite": "AI Copilot Suite",
+  "copilotSubtitle": "Predictive logs analysis & forecasts",
+  "signOut": "Sign Out",
+  "signOutConfirm": "Are you sure you want to end your SentryOps session?",
+  "verified": "Verified",
+  "notVerified": "Not verified",
+  "verifyEmailAddress": "Verify Email Address",
+  "versionLabel": "SentryOps Vigilance System v4.0",
+  "biometricSignIn": "Sign in with fingerprint",
+  "biometricFaceId": "Sign in with Face ID",
+  "biometricButtonLabel": "Continue",
+  "biometricReason": "Authenticate to sign in to SentryOps",
+  "usePasswordInstead": "Use password instead",
+  "enableBiometricTitle": "Sign in faster with biometrics?",
+  "enableBiometricSubtitle": "Use your device's fingerprint instead of typing your password.",
+  "enableBiometricFaceSubtitle": "Use Face ID instead of typing your password.",
+  "enable": "Enable",
+  "notNow": "Not Now",
+  "biometricCredentialsInvalid": "Saved biometric credentials are no longer valid. Please sign in with your password.",
+  "fingerprintSignIn": "Fingerprint Sign-In",
+  "fingerprintSignInSubtitle": "Sign in with your fingerprint or Face ID",
+  "biometricUnavailable": "No fingerprint or Face ID is set up on this device",
+  "enableBiometricConfirmTitle": "Enable Fingerprint Sign-In",
+  "enableBiometricConfirmSubtitle": "Enter your password to enable biometric sign-in",
+  "confirmPassword": "Confirm Password",
+  "confirmPasswordEmpty": "Please enter your password",
+  "wrongPassword": "Incorrect password. Try again.",
+  "biometricEnabledSnack": "Fingerprint sign-in enabled",
+  "biometricDisabledSnack": "Fingerprint sign-in disabled",
+  "biometricAuthReason": "Authenticate to enable biometric sign-in"
+}

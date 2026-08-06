@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../l10n/generated/app_localizations.dart';
 import '../models/server.dart';
 import '../models/sync_log.dart';
 import '../providers/server_logs_provider.dart';
@@ -64,7 +65,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Server Details'),
+        title: Text(AppLocalizations.of(context).serverDetails),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
@@ -225,20 +226,19 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
       diskRatio = s.diskUsedBytes! / s.diskTotalBytes!;
     }
 
-    return Column(
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: _storageCard(s, diskRatio)),
-            const SizedBox(width: 12),
-            Expanded(
-                child: s.riskScore != null
-                    ? _aiRiskCard(s)
-                    : _statsCard(syncLogs)),
-          ],
-        ),
-      ],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: _storageCard(s, diskRatio)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: s.riskScore != null
+                ? _aiRiskCard(s)
+                : _statsCard(syncLogs),
+          ),
+        ],
+      ),
     );
   }
 
@@ -275,7 +275,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'STORAGE',
+                AppLocalizations.of(context).storage,
                 style: GoogleFonts.inter(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -320,16 +320,21 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
   Widget _aiRiskCard(Server s) {
     final score = s.riskScore!;
     final color = s.riskColor;
+    final textColor = score >= 70
+        ? AppColors.error
+        : score >= 40
+            ? Colors.orange.shade800
+            : AppColors.success;
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
+        color: AppColors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withValues(alpha: 0.15)),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
         boxShadow: [
           BoxShadow(
-            color: color.withValues(alpha: 0.06),
+            color: AppColors.outline.withValues(alpha: 0.12),
             blurRadius: 12,
             offset: const Offset(0, 3),
             spreadRadius: -1,
@@ -339,35 +344,50 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'AI RISK',
-            style: GoogleFonts.inter(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.08,
-                color: color),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                AppLocalizations.of(context).aiRisk,
+                style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.08,
+                    color: AppColors.secondary),
+              ),
+              const Icon(Icons.psychology_outlined,
+                  size: 18, color: AppColors.secondary),
+            ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Center(
             child: SizedBox(
-              width: 80,
-              height: 80,
+              width: 75,
+              height: 75,
               child: Stack(
+                fit: StackFit.expand,
                 alignment: Alignment.center,
                 children: [
                   CircularProgressIndicator(
                     value: score / 100,
-                    strokeWidth: 6,
+                    strokeWidth: 8,
+                    strokeCap: StrokeCap.round,
                     backgroundColor:
                         AppColors.outlineVariant.withValues(alpha: 0.3),
                     valueColor: AlwaysStoppedAnimation<Color>(color),
                   ),
-                  Text(
-                    '${score.toStringAsFixed(0)}%',
-                    style: GoogleFonts.inter(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: color),
+                  Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${score.toStringAsFixed(0)}%',
+                        style: GoogleFonts.inter(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            color: textColor),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -415,7 +435,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'SYNC STATS',
+            AppLocalizations.of(context).syncStats,
             style: GoogleFonts.inter(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -434,7 +454,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
                             fontWeight: FontWeight.w700,
                             color: AppColors.success)),
                     const SizedBox(height: 4),
-                    Text('Success',
+                    Text(AppLocalizations.of(context).success,
                         style: GoogleFonts.inter(
                             fontSize: 12,
                             color: AppColors.secondary,
@@ -458,7 +478,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
                                 ? AppColors.error
                                 : AppColors.onSurface)),
                     const SizedBox(height: 4),
-                    Text('Failed',
+                    Text(AppLocalizations.of(context).failed,
                         style: GoogleFonts.inter(
                             fontSize: 12,
                             color: AppColors.secondary,
@@ -513,7 +533,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
               Text(
                 '14-Day Volume History',
                 style: GoogleFonts.inter(
-                    fontSize: 17,
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.3),
               ),
@@ -526,7 +546,28 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Volume copied',
+                style: GoogleFonts.inter(
+                    fontSize: 12,
+                    color: AppColors.secondary,
+                    fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           SizedBox(
             height: 140,
             child: LineChart(
@@ -542,21 +583,70 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
                     strokeWidth: 1,
                   ),
                 ),
-                titlesData: const FlTitlesData(
+                lineTouchData: LineTouchData(
+                  touchTooltipData: LineTouchTooltipData(
+                    getTooltipItems: (spots) => spots
+                        .map(
+                          (spot) => LineTooltipItem(
+                            '${spot.y.toStringAsFixed(1)} $unit',
+                            const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+                titlesData: FlTitlesData(
                   show: true,
-                  rightTitles: AxisTitles(
+                  rightTitles: const AxisTitles(
                       sideTitles:
                           SideTitles(showTitles: false)),
-                  topTitles: AxisTitles(
+                  topTitles: const AxisTitles(
                       sideTitles:
                           SideTitles(showTitles: false)),
                   bottomTitles: AxisTitles(
-                      sideTitles:
-                          SideTitles(showTitles: false)),
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 24,
+                      interval: 2,
+                      getTitlesWidget: (value, meta) {
+                        final day = value.toInt();
+                        final fromToday = points.length - 1 - day;
+                        if (fromToday < 0) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            fromToday == 0 ? 'Today' : '-${fromToday}d',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: AppColors.secondary,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                   leftTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                          showTitles: true,
-                          reservedSize: 32)),
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 36,
+                      getTitlesWidget: (value, meta) => Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Text(
+                          value.toInt().toString(),
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: AppColors.secondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
                 borderData: FlBorderData(show: false),
                 lineBarsData: [
@@ -597,9 +687,9 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Recent Sync Operations',
+              AppLocalizations.of(context).recentSyncOps,
               style: GoogleFonts.inter(
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.w600,
                   letterSpacing: -0.3),
             ),
@@ -623,7 +713,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
                   color: Colors.black.withValues(alpha: 0.05)),
             ),
             child: Center(
-              child: Text('No sync logs available.',
+              child: Text(AppLocalizations.of(context).noSyncLogs,
                   style: GoogleFonts.inter(
                       color: AppColors.secondary)),
             ),
@@ -685,7 +775,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
                       context: context,
                       builder: (ctx) => AlertDialog(
                         title:
-                            const Text('Error Details'),
+                            Text(AppLocalizations.of(ctx).errorDetails),
                         content: SingleChildScrollView(
                             child:
                                 Text(log.errorMessage!)),
@@ -694,7 +784,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
                               onPressed: () =>
                                   Navigator.pop(ctx),
                               child:
-                                  const Text('Close')),
+                                  Text(AppLocalizations.of(ctx).close)),
                         ],
                       ),
                     )
@@ -757,7 +847,7 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${log.durationSeconds}ms',
+                        '${log.durationSeconds}s',
                         style: GoogleFonts.inter(
                             fontSize: 11,
                             color: AppColors.outline),

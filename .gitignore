@@ -11,6 +11,7 @@ Thumbs.db
 
 # Agents / Skills
 .agents/skills
+.opencode/
 
 # Environment files
 .env

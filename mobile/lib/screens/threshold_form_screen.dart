@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../l10n/generated/app_localizations.dart';
 import '../models/alert_threshold.dart';
 import '../providers/servers_provider.dart';
 import '../services/api_service.dart';
@@ -43,18 +44,18 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
   bool _saving = false;
 
   static const _metrics = [
-    {'value': 'volume_bytes', 'label': 'Backup Volume'},
-    {'value': 'duration_seconds', 'label': 'Sync Duration (Seconds)'},
-    {'value': 'disk_free_percent', 'label': 'Disk Free Space (%)'},
-    {'value': 'failure_rate', 'label': 'Failure Rate (%)'},
+    {'value': 'volume_bytes'},
+    {'value': 'duration_seconds'},
+    {'value': 'disk_free_percent'},
+    {'value': 'failure_rate'},
   ];
 
   static const _operators = [
-    {'value': 'lt', 'label': '<  Less Than'},
-    {'value': 'gt', 'label': '>  Greater Than'},
-    {'value': 'lte', 'label': '≤  Less Than or Equal'},
-    {'value': 'gte', 'label': '≥  Greater Than or Equal'},
-    {'value': 'eq', 'label': '=  Equal To'},
+    {'value': 'lt'},
+    {'value': 'gt'},
+    {'value': 'lte'},
+    {'value': 'gte'},
+    {'value': 'eq'},
   ];
 
   static const _units = [
@@ -151,6 +152,40 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
     }
   }
 
+  String _metricLabel(String value) {
+    final l10n = AppLocalizations.of(context);
+    switch (value) {
+      case 'volume_bytes':
+        return l10n.backupVolumeMetric;
+      case 'duration_seconds':
+        return l10n.syncDurationSeconds;
+      case 'disk_free_percent':
+        return l10n.diskFreePercent;
+      case 'failure_rate':
+        return l10n.failureRate;
+      default:
+        return value;
+    }
+  }
+
+  String _operatorLabel(String value) {
+    final l10n = AppLocalizations.of(context);
+    switch (value) {
+      case 'lt':
+        return l10n.opLt;
+      case 'gt':
+        return l10n.opGt;
+      case 'lte':
+        return l10n.opLte;
+      case 'gte':
+        return l10n.opGte;
+      case 'eq':
+        return l10n.opEq;
+      default:
+        return value;
+    }
+  }
+
   Widget _bytesPreview(ThemeData theme) {
     final parsed = double.tryParse(_valueController.text);
     final rawBytes = parsed == null ? null : parsed * _unitMultiplier(_unit);
@@ -158,8 +193,9 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
       alignment: Alignment.centerLeft,
       child: Text(
         rawBytes == null
-            ? 'Stored as bytes on the server.'
-            : '= ${_formatNumber(rawBytes)} bytes (raw)',
+            ? AppLocalizations.of(context).storedAsBytes
+            : AppLocalizations.of(context)
+                .equalsBytes(_formatNumber(rawBytes)),
         style: theme.textTheme.bodySmall?.copyWith(
           color: AppColors.secondary,
           fontStyle: FontStyle.italic,
@@ -172,7 +208,9 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
     if (!_formKey.currentState!.validate()) return;
     if (_selectedServerId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a server first.')),
+        SnackBar(
+            content: Text(
+                AppLocalizations.of(context).selectServerFirst)),
       );
       return;
     }
@@ -203,7 +241,8 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error: $e'),
+            content: Text(
+                AppLocalizations.of(context).errorColon('$e')),
             backgroundColor: Colors.red.shade800,
           ),
         );
@@ -214,6 +253,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final isEdit = widget.threshold != null;
     final serversProvider = context.watch<ServersProvider>();
     final servers = serversProvider.servers;
@@ -234,7 +274,8 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isEdit ? 'Edit Alert Rule' : 'Create Alert Rule'),
+        title: Text(
+            isEdit ? l10n.editAlertRule : l10n.createAlertRule),
         elevation: 0,
         backgroundColor: AppColors.surfaceContainerLowest,
         foregroundColor: AppColors.onSurface,
@@ -270,7 +311,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Alert Conditions',
+                              l10n.alertConditions,
                               style: theme.textTheme.titleLarge?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.primary,
@@ -278,14 +319,14 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Set the guardrails that keep backups and servers within healthy bounds.',
+                              l10n.conditionsSubtitle,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: AppColors.secondary,
                               ),
                             ),
                             const SizedBox(height: 24),
                             Text(
-                              'Target Server',
+                              l10n.targetServer,
                               style: theme.textTheme.bodyLarge?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),
@@ -315,11 +356,11 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                                 );
                               }).toList(),
                               onChanged: _saving ? null : (v) => setState(() => _selectedServerId = v),
-                              validator: (v) => v == null ? 'Server is required' : null,
+                              validator: (v) => v == null ? l10n.serverRequired : null,
                             ),
                             const SizedBox(height: 20),
                             Text(
-                              'Condition Metric',
+                              l10n.conditionMetric,
                               style: theme.textTheme.bodyLarge?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),
@@ -341,7 +382,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                               items: _metrics.map((m) {
                                 return DropdownMenuItem<String>(
                                   value: m['value'],
-                                  child: Text(m['label']!),
+                                  child: Text(_metricLabel(m['value']!)),
                                 );
                               }).toList(),
                               onChanged: _saving ? null : (v) {
@@ -355,7 +396,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                             ),
                             const SizedBox(height: 20),
                             Text(
-                              'Condition Operator',
+                              l10n.conditionOperator,
                               style: theme.textTheme.bodyLarge?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),
@@ -377,14 +418,14 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                               items: _operators.map((o) {
                                 return DropdownMenuItem<String>(
                                   value: o['value'],
-                                  child: Text(o['label']!),
+                                  child: Text(_operatorLabel(o['value']!)),
                                 );
                               }).toList(),
                               onChanged: _saving ? null : (v) => setState(() => _operator = v!),
                             ),
                             const SizedBox(height: 20),
                             Text(
-                              'Threshold Value',
+                              l10n.thresholdValue,
                               style: theme.textTheme.bodyLarge?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),
@@ -399,7 +440,7 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                                     enabled: !_saving,
                                     decoration: InputDecoration(
                                       prefixIcon: const Icon(Icons.edit),
-                                      hintText: 'Enter numerical threshold value',
+                                      hintText: l10n.enterThresholdHint,
                                       border: OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(16),
                                       ),
@@ -411,13 +452,13 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                     validator: (v) {
                                       if (v == null || v.isEmpty) {
-                                        return 'Required';
+                                        return l10n.required;
                                       }
                                       if (double.tryParse(v) == null) {
-                                        return 'Must be a valid number';
+                                        return l10n.mustBeNumber;
                                       }
                                       if (double.tryParse(v)! < 0) {
-                                        return 'Must be zero or greater';
+                                        return l10n.zeroOrGreater;
                                       }
                                       return null;
                                     },
@@ -462,14 +503,14 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                                 borderRadius: BorderRadius.circular(16),
                               ),
                               child: SwitchListTile(
-                                title: const Text(
-                                  'Active Rule',
-                                  style: TextStyle(
+                                title: Text(
+                                  l10n.activeRule,
+                                  style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                subtitle: const Text(
-                                  'Deactivating will pause alert evaluations',
+                                subtitle: Text(
+                                  l10n.deactivatePauses,
                                 ),
                                 value: _isActive,
                                 onChanged: _saving ? null : (v) => setState(() => _isActive = v),
@@ -503,7 +544,9 @@ class _ThresholdFormScreenState extends State<ThresholdFormScreen>
                                     const Icon(Icons.save),
                                     const SizedBox(width: 8),
                                     Text(
-                                      isEdit ? 'Update Alert Rule' : 'Save Alert Rule',
+                                      isEdit
+                                          ? l10n.updateAlertRule
+                                          : l10n.saveAlertRule,
                                       style: const TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.bold,

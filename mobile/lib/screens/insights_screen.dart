@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../l10n/generated/app_localizations.dart';
 import '../models/server.dart';
 import '../providers/insights_provider.dart';
 import '../providers/servers_provider.dart';
@@ -59,8 +60,12 @@ class _InsightsScreenState extends State<InsightsScreen>
           ? value.toDouble()
           : double.tryParse(value?.toString() ?? '') ?? 0;
 
-  String _string(dynamic value, [String fallback = 'Unknown']) =>
-      value?.toString().trim().isNotEmpty == true ? value.toString() : fallback;
+  String _string(dynamic value, [String? fallback]) {
+    final l10n = AppLocalizations.of(context);
+    return value?.toString().trim().isNotEmpty == true
+        ? value.toString()
+        : fallback ?? l10n.unknown;
+  }
 
   Color _statusColor(String status) {
     switch (status.toLowerCase()) {
@@ -81,13 +86,14 @@ class _InsightsScreenState extends State<InsightsScreen>
   }
 
   String _relativeTime(dynamic value) {
+    final l10n = AppLocalizations.of(context);
     final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
-    if (date == null) return 'No recent observation';
+    if (date == null) return l10n.noRecentObservation;
     final delta = DateTime.now().difference(date);
-    if (delta.inMinutes < 1) return 'Just now';
-    if (delta.inHours < 1) return '${delta.inMinutes}m ago';
-    if (delta.inDays < 1) return '${delta.inHours}h ago';
-    return '${delta.inDays}d ago';
+    if (delta.inMinutes < 1) return l10n.justNow;
+    if (delta.inHours < 1) return l10n.mAgo(delta.inMinutes);
+    if (delta.inDays < 1) return l10n.hAgo(delta.inHours);
+    return l10n.dAgo(delta.inDays);
   }
 
   String _metricLabel(String metric) => metric
@@ -109,6 +115,7 @@ class _InsightsScreenState extends State<InsightsScreen>
   Widget build(BuildContext context) {
     return Consumer<InsightsProvider>(
       builder: (context, provider, _) {
+        final l10n = AppLocalizations.of(context);
         if (provider.isLoading && provider.data.isEmpty) {
           return _loadingState();
         }
@@ -173,18 +180,18 @@ class _InsightsScreenState extends State<InsightsScreen>
                 const SizedBox(height: 10),
                 if (suggestions.isEmpty)
                   _emptyState(
-                    'Collect 14+ days of data for recommendations',
+                    l10n.need14Days,
                     Icons.info_outline,
                     AppColors.secondary,
                   )
                 else
                   ...suggestions.map(_thresholdCard),
                 const SizedBox(height: 22),
-                _sectionHeader('Detected Anomalies', Icons.radar),
+                _sectionHeader(l10n.detectedAnomalies, Icons.radar),
                 const SizedBox(height: 10),
                 if (anomalies.isEmpty)
                   _emptyState(
-                    'No anomalies detected',
+                    l10n.noAnomalies,
                     Icons.check_circle_outline,
                     AppColors.success,
                   )
@@ -199,7 +206,7 @@ class _InsightsScreenState extends State<InsightsScreen>
                       .entries
                       .map((entry) => _anomalyCard(entry.key, entry.value)),
                 const SizedBox(height: 22),
-                _sectionHeader('Forecast & Pressure', Icons.trending_up),
+                _sectionHeader(l10n.forecastPressure, Icons.trending_up),
                 const SizedBox(height: 10),
                 _forecastSection(forecast, projections),
               ],
@@ -229,6 +236,7 @@ class _InsightsScreenState extends State<InsightsScreen>
   }
 
   Widget _errorState(String error) {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -242,7 +250,7 @@ class _InsightsScreenState extends State<InsightsScreen>
             ),
             const SizedBox(height: 12),
             Text(
-              'AI Service Offline',
+              l10n.aiServiceOffline,
               style: GoogleFonts.inter(
                 fontWeight: FontWeight.w800,
                 fontSize: 18,
@@ -259,7 +267,7 @@ class _InsightsScreenState extends State<InsightsScreen>
             FilledButton.icon(
               onPressed: _refresh,
               icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
+              label: Text(l10n.retry),
             ),
           ],
         ),
@@ -268,6 +276,7 @@ class _InsightsScreenState extends State<InsightsScreen>
   }
 
   Widget _header(Map<String, dynamic> summary, String status) {
+    final l10n = AppLocalizations.of(context);
     final color = _statusColor(status);
     return Container(
       padding: const EdgeInsets.all(18),
@@ -289,7 +298,7 @@ class _InsightsScreenState extends State<InsightsScreen>
               ),
               const SizedBox(width: 8),
               Text(
-                'AI Insights',
+                l10n.aiInsights,
                 style: GoogleFonts.inter(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
@@ -301,14 +310,14 @@ class _InsightsScreenState extends State<InsightsScreen>
           ),
           const SizedBox(height: 14),
           Text(
-            _string(summary['headline'], 'AI is monitoring your servers'),
+            _string(summary['headline'], l10n.aiMonitoring),
             style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 6),
           Text(
             _string(
               summary['subheadline'],
-              'Recent telemetry is being analyzed for risk and drift.',
+              l10n.aiAnalyzing,
             ),
             style: GoogleFonts.inter(color: AppColors.secondary, height: 1.35),
           ),
@@ -322,7 +331,7 @@ class _InsightsScreenState extends State<InsightsScreen>
               ),
               const SizedBox(width: 6),
               Text(
-                'Confidence ${_int(summary['confidence'])}%',
+                l10n.confidenceLabel('${_int(summary['confidence'])}'),
                 style: GoogleFonts.inter(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -337,11 +346,12 @@ class _InsightsScreenState extends State<InsightsScreen>
   }
 
   Widget _summaryCards(int healthy, int atRisk, int critical) {
+    final l10n = AppLocalizations.of(context);
     return Row(
       children: [
         Expanded(
           child: _statCard(
-            'Healthy',
+            l10n.healthy,
             healthy,
             Icons.check_circle_outline,
             AppColors.success,
@@ -350,7 +360,7 @@ class _InsightsScreenState extends State<InsightsScreen>
         const SizedBox(width: 8),
         Expanded(
           child: _statCard(
-            'At Risk',
+            l10n.atRisk,
             atRisk,
             Icons.warning_amber_rounded,
             Colors.orange.shade700,
@@ -359,7 +369,7 @@ class _InsightsScreenState extends State<InsightsScreen>
         const SizedBox(width: 8),
         Expanded(
           child: _statCard(
-            'Critical',
+            l10n.critical,
             critical,
             Icons.error_outline,
             AppColors.error,
@@ -411,6 +421,7 @@ class _InsightsScreenState extends State<InsightsScreen>
   }
 
   Widget _serverCard(Map<String, dynamic> server) {
+    final l10n = AppLocalizations.of(context);
     final id = _int(server['server_id']);
     final risk = _double(server['risk_score']);
     final color = _riskColor(risk);
@@ -434,7 +445,7 @@ class _InsightsScreenState extends State<InsightsScreen>
             children: [
               Expanded(
                 child: Text(
-                  _string(server['hostname'], 'Server $id'),
+                  _string(server['hostname'], l10n.serverLabel('$id')),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.inter(fontWeight: FontWeight.w800),
@@ -494,7 +505,7 @@ class _InsightsScreenState extends State<InsightsScreen>
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
-                    '${_string(signal['label'], 'Signal')}: ${_string(signal['detail'], 'Review recent telemetry')}',
+                    '${_string(signal['label'], l10n.signalLabel)}: ${_string(signal['detail'], l10n.reviewTelemetry)}',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.inter(
@@ -507,10 +518,10 @@ class _InsightsScreenState extends State<InsightsScreen>
             ),
           ],
           const SizedBox(height: 12),
-          if (_appliedStatus(server) == 'applied')
-            _badge('Applied', AppColors.success)
+if (_appliedStatus(server) == 'applied')
+            _badge(l10n.applied, AppColors.success)
           else if (_appliedStatus(server) == 'ignored')
-            _badge('Suppressed', AppColors.error)
+            _badge(l10n.suppressed, AppColors.error)
           else
             Wrap(
               spacing: 8,
@@ -522,26 +533,26 @@ class _InsightsScreenState extends State<InsightsScreen>
                   icon:
                       _busy.contains(key)
                           ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
                           : const Icon(Icons.add_alert, size: 16),
-                  label: const Text('Apply Alert'),
+                  label: Text(l10n.applyAlert),
                 ),
                 OutlinedButton(
                   onPressed:
                       _busy.contains(key)
                           ? null
                           : () => _suppressAlert(server),
-                  child: const Text('Suppress'),
+                  child: Text(l10n.suppress),
                 ),
                 TextButton(
                   onPressed: () => _openDetails(server),
-                  child: const Text('Details'),
+                  child: Text(l10n.details),
                 ),
               ],
             ),
@@ -554,6 +565,7 @@ class _InsightsScreenState extends State<InsightsScreen>
       kind == 'threshold' ? Icons.tune : Icons.show_chart;
 
   Widget _thresholdCard(Map<String, dynamic> suggestion) {
+    final l10n = AppLocalizations.of(context);
     final confidence = _double(suggestion['confidence']);
     final serverId = _int(suggestion['server_id']);
     final color =
@@ -577,7 +589,7 @@ class _InsightsScreenState extends State<InsightsScreen>
             children: [
               Expanded(
                 child: Text(
-                  _string(suggestion['hostname'], 'Server $serverId'),
+                  _string(suggestion['hostname'], l10n.serverLabel(serverId.toString())),
                   style: GoogleFonts.inter(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -593,7 +605,7 @@ class _InsightsScreenState extends State<InsightsScreen>
           if (_string(suggestion['status'], 'pending') == 'applied')
             Align(
               alignment: Alignment.centerRight,
-              child: _badge('Applied', AppColors.success),
+              child: _badge(l10n.applied, AppColors.success),
             )
           else
             Align(
@@ -601,7 +613,7 @@ class _InsightsScreenState extends State<InsightsScreen>
               child: OutlinedButton.icon(
                 onPressed: () => _openThreshold(suggestion),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('Create Rule'),
+                label: Text(l10n.createRule),
               ),
             ),
         ],
@@ -610,6 +622,7 @@ class _InsightsScreenState extends State<InsightsScreen>
   }
 
   Widget _anomalyCard(int index, Map<String, dynamic> anomaly) {
+    final l10n = AppLocalizations.of(context);
     final confidence = _double(anomaly['confidence']);
     final color =
         confidence >= .8
@@ -633,7 +646,7 @@ class _InsightsScreenState extends State<InsightsScreen>
             children: [
               Expanded(
                 child: Text(
-                  _metricLabel(_string(anomaly['metric'], 'Anomaly')),
+                  _metricLabel(_string(anomaly['metric'], l10n.anomaly)),
                   style: GoogleFonts.inter(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -642,7 +655,7 @@ class _InsightsScreenState extends State<InsightsScreen>
           ),
           const SizedBox(height: 6),
           Text(
-            _string(anomaly['reason'], 'Statistical anomaly detected'),
+            _string(anomaly['reason'], l10n.statisticalAnomaly),
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.inter(color: AppColors.secondary),
@@ -650,7 +663,7 @@ class _InsightsScreenState extends State<InsightsScreen>
           if (expanded) ...[
             const SizedBox(height: 8),
             Text(
-              'Root cause: ${_string(anomaly['root_cause'], 'No root cause estimate available.')}',
+              l10n.rootCause(_string(anomaly['root_cause'], l10n.noRootCause)),
               style: GoogleFonts.inter(
                 fontSize: 12,
                 color: AppColors.onSurfaceVariant,
@@ -672,12 +685,12 @@ class _InsightsScreenState extends State<InsightsScreen>
                   expanded ? Icons.expand_less : Icons.expand_more,
                   size: 17,
                 ),
-                label: Text(expanded ? 'Less' : 'Root cause'),
+                label: Text(expanded ? l10n.less : l10n.rootCauseTitle),
               ),
               const Spacer(),
               TextButton(
                 onPressed: () => _showSuppressSheet(anomaly),
-                child: const Text('Suppress'),
+                child: Text(l10n.suppress),
               ),
             ],
           ),
@@ -690,6 +703,7 @@ class _InsightsScreenState extends State<InsightsScreen>
     List<Map<String, dynamic>> forecast,
     List<Map<String, dynamic>> projections,
   ) {
+    final l10n = AppLocalizations.of(context);
     final rawValues =
         forecast
             .map(
@@ -702,7 +716,7 @@ class _InsightsScreenState extends State<InsightsScreen>
 
     if (rawValues.isEmpty && projections.isEmpty) {
       return _emptyState(
-        'Forecast needs more telemetry',
+        l10n.forecastNeedsData,
         Icons.auto_graph,
         AppColors.secondary,
       );
@@ -767,6 +781,19 @@ class _InsightsScreenState extends State<InsightsScreen>
                         ),
                       ),
                     ),
+                    barTouchData: BarTouchData(
+                      touchTooltipData: BarTouchTooltipData(
+                        getTooltipItem: (group, groupIndex, rod, rodIndex) =>
+                            BarTooltipItem(
+                              '${rod.toY.toStringAsFixed(0)} $unit',
+                              TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                      ),
+                    ),
                     barGroups:
                         values.asMap().entries.map((entry) {
                           return BarChartGroupData(
@@ -799,7 +826,7 @@ class _InsightsScreenState extends State<InsightsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Disk pressure',
+                  l10n.diskPressure,
                   style: GoogleFonts.inter(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 8),
@@ -816,7 +843,7 @@ class _InsightsScreenState extends State<InsightsScreen>
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${disk.toStringAsFixed(0)}% projected usage',
+                  l10n.projectedUsage(disk.toStringAsFixed(0)),
                   style: GoogleFonts.inter(
                     fontSize: 12,
                     color: AppColors.secondary,
@@ -835,7 +862,7 @@ class _InsightsScreenState extends State<InsightsScreen>
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'Disk will reach 80% soon. Plan expansion.',
+                            l10n.disk80Warning,
                             style: GoogleFonts.inter(
                               fontSize: 12,
                               color: Colors.orange.shade800,
@@ -852,7 +879,7 @@ class _InsightsScreenState extends State<InsightsScreen>
                       onPressed: () =>
                           Navigator.pushNamed(context, '/thresholds/new'),
                       icon: const Icon(Icons.expand, size: 16),
-                      label: const Text('Plan Expansion'),
+                      label: Text(l10n.planExpansion),
                     ),
                   ),
                 ],
@@ -915,6 +942,7 @@ class _InsightsScreenState extends State<InsightsScreen>
   }
 
   Future<void> _suppressAlert(Map<String, dynamic> server) async {
+    final l10n = AppLocalizations.of(context);
     final id = _int(server['server_id']);
     final key = 'server-$id';
     final suggestions = _list(
@@ -929,7 +957,7 @@ class _InsightsScreenState extends State<InsightsScreen>
     }
     final recId = _string(suggestion?['recommendation_id'], '');
     if (recId.isEmpty) {
-      _snack('No recommendation is available to suppress.');
+      _snack(l10n.noRecommendation);
       return;
     }
     setState(() => _busy.add(key));
@@ -937,7 +965,7 @@ class _InsightsScreenState extends State<InsightsScreen>
       final provider = context.read<InsightsProvider>();
       final ok = await provider.ignoreRecommendation(recId);
       if (mounted) {
-        _snack(ok ? 'Recommendation suppressed.' : 'Could not suppress.');
+        _snack(ok ? l10n.recommendationSuppressed : l10n.couldNotSuppress);
       }
     } finally {
       if (mounted) setState(() => _busy.remove(key));
@@ -945,6 +973,7 @@ class _InsightsScreenState extends State<InsightsScreen>
   }
 
   Future<void> _createAlert(Map<String, dynamic> server) async {
+    final l10n = AppLocalizations.of(context);
     final id = _int(server['server_id']);
     final key = 'server-$id';
     final suggestions = _list(
@@ -958,7 +987,7 @@ class _InsightsScreenState extends State<InsightsScreen>
       }
     }
     if (suggestion == null) {
-      _snack('No threshold recommendation is available for this server.');
+      _snack(l10n.noThresholdRecommendation);
       return;
     }
     setState(() => _busy.add(key));
@@ -970,13 +999,11 @@ class _InsightsScreenState extends State<InsightsScreen>
       );
       if (mounted) {
         _snack(
-          ok
-              ? 'Alert rule created successfully.'
-              : 'Could not create alert. It may already be applied.',
+          ok ? l10n.alertRuleCreated : l10n.couldNotCreateAlert,
         );
       }
     } catch (error) {
-      if (mounted) _snack('Could not create alert: $error');
+      if (mounted) _snack(l10n.couldNotCreateAlertError('$error'));
     } finally {
       if (mounted) setState(() => _busy.remove(key));
     }
@@ -1019,6 +1046,7 @@ class _InsightsScreenState extends State<InsightsScreen>
   }
 
   Future<void> _showSuppressSheet(Map<String, dynamic> item) async {
+    final l10n = AppLocalizations.of(context);
     final controller = TextEditingController();
     final reason = await showModalBottomSheet<String>(
       context: context,
@@ -1036,7 +1064,7 @@ class _InsightsScreenState extends State<InsightsScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Suppress signal',
+                l10n.suppressSignal,
                 style: GoogleFonts.inter(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
@@ -1046,16 +1074,16 @@ class _InsightsScreenState extends State<InsightsScreen>
               TextField(
                 controller: controller,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Reason',
-                  hintText: 'Why should this be ignored?',
+                decoration: InputDecoration(
+                  labelText: l10n.reason,
+                  hintText: l10n.whyIgnored,
                 ),
               ),
               const SizedBox(height: 12),
               FilledButton(
                 onPressed:
                     () => Navigator.pop(sheetContext, controller.text.trim()),
-                child: const Text('Suppress'),
+                child: Text(l10n.suppress),
               ),
             ],
           ),
@@ -1081,10 +1109,10 @@ class _InsightsScreenState extends State<InsightsScreen>
             final key = '${item['server_id']}_${item['metric']}';
             _suppressedAnomalyKeys.add(key);
           });
-          _snack('Signal suppressed successfully.');
+          _snack(l10n.signalSuppressed);
         }
       } catch (error) {
-        if (mounted) _snack('Could not suppress signal: $error');
+        if (mounted) _snack(l10n.suppressError('$error'));
       } finally {
         if (mounted) {
           setState(() {

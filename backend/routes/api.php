@@ -40,6 +40,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/auth/user', [AuthController::class, 'user']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
+    Route::post('/auth/settings/push-alerts', [AuthController::class, 'updatePushAlerts']);
 
     Route::prefix('ai')->group(function () {
         Route::get('recommendations', [AiRecommendationController::class, 'index']);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../l10n/generated/app_localizations.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 
@@ -22,7 +23,6 @@ class _SplashScreenState extends State<SplashScreen>
 
   late final AnimationController _controller;
   late final Animation<double> _fade;
-  late final Animation<double> _scale;
   Timer? _timer;
 
   @override
@@ -33,9 +33,6 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 900),
     );
     _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
-    _scale = Tween<double>(begin: 0.85, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-    );
     _controller.forward();
 
     final api = context.read<ApiService>();
@@ -102,18 +99,6 @@ class _SplashScreenState extends State<SplashScreen>
             children: [
               FadeTransition(
                 opacity: _fade,
-                child: ScaleTransition(
-                  scale: _scale,
-                  child: Image.asset(
-                    'assets/logos/sentryops_splash_logo.png',
-                    width: 150,
-                    height: 150,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              FadeTransition(
-                opacity: _fade,
                 child: Text(
                   'SentryOps',
                   style: GoogleFonts.inter(
@@ -128,7 +113,7 @@ class _SplashScreenState extends State<SplashScreen>
               FadeTransition(
                 opacity: _fade,
                 child: Text(
-                  'AI-powered backup monitoring',
+                  AppLocalizations.of(context).tagline,
                   style: GoogleFonts.inter(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,

@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/generated/app_localizations.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
@@ -100,11 +101,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _clearAll() async {
+    final l10n = AppLocalizations.of(context);
     final api = context.read<ApiService>();
     await NotificationService.clearHistory();
     if (!_fromServer) {
       if (mounted) setState(() => _items = []);
-      _snack('Notifications cleared');
+      _snack(l10n.notificationsCleared);
       return;
     }
 
@@ -112,17 +114,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       await api.clearNotifications();
       if (!mounted) return;
       setState(() => _items = []);
-      _snack('Notifications cleared');
+      _snack(l10n.notificationsCleared);
     } on DioException catch (e) {
       _showError(e);
     }
   }
 
   void _showError(DioException e) {
+    final l10n = AppLocalizations.of(context);
     final offline = e.response == null;
     _snack(offline
-        ? 'Server unreachable — showing on-device history'
-        : 'Request failed (${e.response?.statusCode})');
+        ? l10n.serverUnreachableLocal
+        : l10n.requestFailed('${e.response?.statusCode}'));
   }
 
   void _snack(String message) {
@@ -134,27 +137,28 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: Text(l10n.notifications),
         automaticallyImplyLeading: true,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
+            tooltip: l10n.refresh,
             onPressed: _loading ? null : _load,
           ),
           if (_items.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.clear_all),
-              tooltip: 'Clear all',
+              tooltip: l10n.clearAll,
               onPressed: _clearAll,
             ),
           if (_fromServer && _items.any((e) => !e.isRead))
             IconButton(
               icon: const Icon(Icons.done_all),
-              tooltip: 'Mark all read',
+              tooltip: l10n.markAllRead,
               onPressed: _markAllRead,
             ),
         ],
@@ -190,7 +194,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
               const SizedBox(height: 28),
               Text(
-                'No alerts',
+                AppLocalizations.of(context).noAlerts,
                 style: GoogleFonts.inter(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -200,8 +204,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               const SizedBox(height: 10),
               Text(
                 _fromServer
-                    ? 'All systems operational'
-                    : 'No alerts recorded on this device',
+                    ? AppLocalizations.of(context).allSystemsOperational
+                    : AppLocalizations.of(context).noAlertsDevice,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.inter(
                   fontSize: 14,

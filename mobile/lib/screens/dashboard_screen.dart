@@ -3,6 +3,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../l10n/generated/app_localizations.dart';
 import '../models/server.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/servers_provider.dart';
@@ -83,7 +84,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                           size: 56, color: AppColors.error),
                       const SizedBox(height: 16),
                       Text(
-                        'Failed to sync dashboard',
+                        AppLocalizations.of(context).failedToSync,
                         style: GoogleFonts.inter(
                             fontWeight: FontWeight.w700,
                             fontSize: 18),
@@ -91,7 +92,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                       const SizedBox(height: 8),
                       Text(
                         dashboard.error ?? servers.error ??
-                            'Unknown error',
+                            AppLocalizations.of(context).unknownError,
                         textAlign: TextAlign.center,
                         style: GoogleFonts.inter(
                             color: AppColors.secondary),
@@ -109,7 +110,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                               .loadData(forceRefresh: true);
                         },
                         icon: const Icon(Icons.refresh),
-                        label: const Text('Retry'),
+                        label: Text(AppLocalizations.of(context).retry),
                       ),
                     ],
                   ),
@@ -138,18 +139,26 @@ class _DashboardScreenState extends State<DashboardScreen>
                   children: [
                     _summaryRow(stats),
                     const SizedBox(height: 28),
-                    _sectionTitle('Supervised Servers',
+                    _sectionTitle(
+                        AppLocalizations.of(context).supervisedServers,
                         trailing:
-                            '${serverList.length} online'),
+                            AppLocalizations.of(context).onlineCount(
+                                '${serverList.length}')),
                     const SizedBox(height: 12),
                     ...serverList.map(_serverTile),
                     const SizedBox(height: 28),
-                    _sectionTitle('Backup Volume History',
+                    _sectionTitle(
+                        AppLocalizations.of(context).backupVolumeHistory,
                         trailing: volumeCaption),
                     const SizedBox(height: 16),
                     _volumeChart(
                       volumePoints,
+                      dashboard.volumeDayLabels,
+                      dashboard.volumeFailedCounts,
                       volumeCaption.split(', ').last,
+                      dashboard.volumeAverage,
+                      dashboard.volumeTrendDelta,
+                      dashboard.volumePeak,
                     ),
                     const SizedBox(height: 20),
                   ],
@@ -198,6 +207,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Widget _summaryRow(Map<String, dynamic> stats) {
+    final l10n = AppLocalizations.of(context);
     final totals = (stats['totals'] as Map?) ?? {};
     final runs = _asInt(totals['total_runs']);
     final failed = _asInt(totals['failed_runs']);
@@ -206,12 +216,12 @@ class _DashboardScreenState extends State<DashboardScreen>
     return Row(
       children: [
         Expanded(
-            child: _statCard('Sync Runs', '$runs', Icons.cached,
+            child: _statCard(l10n.syncRuns, '$runs', Icons.cached,
                 AppColors.primary)),
         const SizedBox(width: 12),
         Expanded(
             child: _statCard(
-                'Failed',
+                l10n.failed,
                 '$failed',
                 Icons.error_outline,
                 failed > 0
@@ -220,7 +230,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         const SizedBox(width: 12),
         Expanded(
             child: _statCard(
-                'Copied',
+                l10n.copied,
                 formatBytes(volBytes),
                 Icons.storage_outlined,
                 AppColors.tertiary)),
@@ -284,6 +294,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Widget _serverTile(Server s) {
+    final l10n = AppLocalizations.of(context);
     final Color stColor = s.isCritical
         ? AppColors.error
         : s.isWarning
@@ -291,7 +302,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             : AppColors.success;
     final formattedDate = s.lastSyncAt != null
         ? '${s.lastSyncAt!.toLocal().year}-${s.lastSyncAt!.toLocal().month.toString().padLeft(2, '0')}-${s.lastSyncAt!.toLocal().day.toString().padLeft(2, '0')} ${s.lastSyncAt!.toLocal().hour.toString().padLeft(2, '0')}:${s.lastSyncAt!.toLocal().minute.toString().padLeft(2, '0')}'
-        : 'never';
+        : l10n.never;
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
@@ -359,14 +370,15 @@ class _DashboardScreenState extends State<DashboardScreen>
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Host: ${s.hostname}',
+                          l10n.hostColon(s.hostname),
                           style: GoogleFonts.inter(
                               color: AppColors.secondary,
                               fontSize: 12),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Last Sync: $formattedDate - ${s.syncRunsCount} runs, ${s.failedRunsCount} failed',
+                          l10n.lastSyncLine(formattedDate,
+                              '${s.syncRunsCount}', '${s.failedRunsCount}'),
                           style: GoogleFonts.inter(
                               color: AppColors.outline,
                               fontSize: 11),
@@ -380,7 +392,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                                   color: s.riskColor),
                               const SizedBox(width: 4),
                               Text(
-                                'Risk ${s.riskScore!.toStringAsFixed(0)}%',
+                                l10n.riskScore(
+                                    s.riskScore!.toStringAsFixed(0)),
                                 style: GoogleFonts.inter(
                                     color: s.riskColor,
                                     fontSize: 12,
@@ -435,124 +448,340 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  Widget _volumeChart(List<FlSpot> volumePoints, String unit) {
-    if (volumePoints.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-              color:
-                  AppColors.outline.withValues(alpha: 0.2)),
-        ),
-        child: Center(
-          child: Text('No volume data yet.',
-              style:
-                  GoogleFonts.inter(color: AppColors.secondary)),
-        ),
-      );
-    }
-    final maxY = volumePoints.map((e) => e.y).fold(0.0, max);
+  Widget _volumeChart(
+    List<FlSpot> volumePoints,
+    List<String> dayLabels,
+    List<int> failedCounts,
+    String unit,
+    double average,
+    double trendDelta,
+    double peak) {
+  if (volumePoints.isEmpty) {
+    final l10n = AppLocalizations.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 20, 20, 12),
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-            color:
-                AppColors.outline.withValues(alpha: 0.2)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryContainer
-                .withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-            spreadRadius: -2,
-          ),
-        ],
+        border: Border.all(color: AppColors.outline.withValues(alpha: 0.2)),
       ),
-      child: SizedBox(
-        height: 220,
-        child: LineChart(
-          LineChartData(
-            minY: 0,
-            maxY: (maxY * 1.25).ceilToDouble(),
-            gridData: FlGridData(
-              show: true,
-              drawVerticalLine: false,
-              getDrawingHorizontalLine: (val) => FlLine(
-                color: AppColors.outlineVariant
-                    .withValues(alpha: 0.4),
-                strokeWidth: 1,
-              ),
-            ),
-            titlesData: FlTitlesData(
-              show: true,
-              rightTitles: const AxisTitles(
-                  sideTitles:
-                      SideTitles(showTitles: false)),
-              topTitles: const AxisTitles(
-                  sideTitles:
-                      SideTitles(showTitles: false)),
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  getTitlesWidget: (val, meta) {
-                    return Padding(
-                      padding:
-                          const EdgeInsets.only(top: 8.0),
-                      child: Text(
-                        'D${val.toInt() + 1}',
-                        style: GoogleFonts.inter(
-                            color: AppColors.outline,
-                            fontSize: 10),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              leftTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 32,
-                  getTitlesWidget: (val, meta) {
-                    return Text(
-                      '${val.toInt()}$unit',
-                      style: GoogleFonts.inter(
-                          color: AppColors.outline,
-                          fontSize: 10),
-                    );
-                  },
-                ),
-              ),
-            ),
-            borderData: FlBorderData(show: false),
-            lineBarsData: [
-              LineChartBarData(
-                spots: volumePoints,
-                isCurved: true,
-                color: AppColors.primaryContainer,
-                barWidth: 3,
-                dotData: const FlDotData(show: false),
-                belowBarData: BarAreaData(
-                  show: true,
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      AppColors.primaryContainer
-                          .withValues(alpha: 0.2),
-                      AppColors.primaryContainer
-                          .withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.history_toggle_off,
+              size: 40, color: AppColors.outline.withValues(alpha: 0.6)),
+          const SizedBox(height: 12),
+          Text(l10n.noVolumeData,
+              style: GoogleFonts.inter(color: AppColors.secondary)),
+          const SizedBox(height: 4),
+          Text(l10n.syncRunsRecord,
+              style: GoogleFonts.inter(
+                  color: AppColors.outline, fontSize: 12)),
+        ],
       ),
     );
   }
+
+  final maxY = volumePoints.map((e) => e.y).fold(0.0, max);
+  final peakIndex = volumePoints
+      .map((e) => e.y)
+      .toList()
+      .indexWhere((y) => y >= peak);
+  final hasFailures = failedCounts.any((c) => c > 0);
+
+  return Container(
+    padding: const EdgeInsets.fromLTRB(12, 20, 20, 16),
+    decoration: BoxDecoration(
+      color: AppColors.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: AppColors.outline.withValues(alpha: 0.2)),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.primaryContainer.withValues(alpha: 0.08),
+          blurRadius: 16,
+          offset: const Offset(0, 4),
+          spreadRadius: -2,
+        ),
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _chartHeader(context, unit, trendDelta),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 220,
+          child: LineChart(
+            LineChartData(
+              minY: 0,
+              maxY: (maxY * 1.25).ceilToDouble() <= 0
+                  ? 1
+                  : (maxY * 1.25).ceilToDouble(),
+              gridData: FlGridData(
+                show: true,
+                drawVerticalLine: false,
+                getDrawingHorizontalLine: (val) => FlLine(
+                  color:
+                      AppColors.outlineVariant.withValues(alpha: 0.4),
+                  strokeWidth: 1,
+                ),
+              ),
+              titlesData: FlTitlesData(
+                show: true,
+                rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false)),
+                topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false)),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    interval: 1,
+                    getTitlesWidget: (val, meta) {
+                      final i = val.toInt();
+                      if (i < 0 || i >= dayLabels.length) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8.0),
+                        child: Text(
+                          dayLabels[i],
+                          style: GoogleFonts.inter(
+                              color: AppColors.outline, fontSize: 10),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 32,
+                    getTitlesWidget: (val, meta) {
+                      if (val.toInt() == 0) {
+                        return const SizedBox.shrink();
+                      }
+                      return Text(
+                        '${val.toInt()}$unit',
+                        style: GoogleFonts.inter(
+                            color: AppColors.outline, fontSize: 10),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              extraLinesData: ExtraLinesData(
+                horizontalLines: [
+                  if (average > 0)
+                    HorizontalLine(
+                      y: average,
+                      color: AppColors.tertiary.withValues(alpha: 0.8),
+                      strokeWidth: 1.4,
+                      dashArray: [6, 5],
+                    ),
+                ],
+              ),
+              borderData: FlBorderData(show: false),
+              lineTouchData: LineTouchData(
+                touchTooltipData: LineTouchTooltipData(
+                  getTooltipColor: (_) => AppColors.inverseSurface,
+                  getTooltipItems: (touchedSpots) {
+                    return touchedSpots.map((spot) {
+                      final i = spot.x.toInt();
+                      final label =
+                          (i >= 0 && i < dayLabels.length)
+                              ? dayLabels[i]
+                              : AppLocalizations.of(context).dayX('${i + 1}');
+                      final failed =
+                          (i >= 0 && i < failedCounts.length)
+                              ? failedCounts[i]
+                              : 0;
+                      final valueText =
+                          '${_trim(spot.y)} $unit';
+                      return LineTooltipItem(
+                        failed > 0
+                            ? '$label\n$valueText\n${AppLocalizations.of(context).failedRuns(failed)}'
+                            : '$label\n$valueText',
+                        GoogleFonts.inter(
+                          color: AppColors.inverseOnSurface,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4,
+                        ),
+                      );
+                    }).toList();
+                  },
+                ),
+              ),
+              lineBarsData: [
+                LineChartBarData(
+                  spots: volumePoints,
+                  isCurved: true,
+                  color: AppColors.primaryContainer,
+                  barWidth: 3,
+                  dotData: FlDotData(
+                    show: true,
+                    getDotPainter: (spot, percent, barData, index) {
+                      final failed =
+                          (index >= 0 && index < failedCounts.length)
+                              ? failedCounts[index] > 0
+                              : false;
+                      if (failed) {
+                        return FlDotCirclePainter(
+                          radius: 5,
+                          color: AppColors.error,
+                          strokeColor: AppColors.onError,
+                          strokeWidth: 2,
+                        );
+                      }
+                      if (index == peakIndex) {
+                        return FlDotCirclePainter(
+                          radius: 4.5,
+                          color: AppColors.primary,
+                          strokeColor: AppColors.onPrimary,
+                          strokeWidth: 2,
+                        );
+                      }
+                      return FlDotCirclePainter(
+                        radius: 3,
+                        color: AppColors.primaryContainer,
+                        strokeColor:
+                            AppColors.primaryFixedDim.withValues(alpha: 0.6),
+                        strokeWidth: 1,
+                      );
+                    },
+                  ),
+                  belowBarData: BarAreaData(
+                    show: true,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        AppColors.primaryContainer.withValues(alpha: 0.2),
+                        AppColors.primaryContainer.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        _chartFooter(context, unit, average, peak, hasFailures),
+      ],
+    ),
+  );
+}
+
+String _trim(double value) {
+  final r = value.roundToDouble();
+  return value == r
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(1);
+}
+
+Widget _chartHeader(BuildContext context, String unit, double trendDelta) {
+  final l10n = AppLocalizations.of(context);
+  final positive = trendDelta >= 0;
+  final trendColor =
+      positive ? AppColors.tertiary : AppColors.error;
+  final trendIcon = positive ? Icons.trending_up : Icons.trending_down;
+  return Row(
+    children: [
+      Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: AppColors.primaryContainer.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Icon(Icons.storage_rounded,
+            color: AppColors.primary, size: 17),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.backupThroughput,
+                style: GoogleFonts.inter(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.onSurface)),
+            Text(l10n.tapAnyPoint,
+                style: GoogleFonts.inter(
+                    color: AppColors.outline, fontSize: 11)),
+          ],
+        ),
+      ),
+      Row(
+        children: [
+          Icon(trendIcon, size: 16, color: trendColor),
+          const SizedBox(width: 3),
+          Text(
+            '${positive ? '+' : '-'}${trendDelta.abs().toStringAsFixed(1)}%',
+            style: GoogleFonts.inter(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: trendColor),
+          ),
+          const SizedBox(width: 3),
+          Text(l10n.vsStart,
+              style: GoogleFonts.inter(
+                  color: AppColors.outline, fontSize: 11)),
+        ],
+      ),
+    ],
+  );
+}
+
+Widget _chartFooter(BuildContext context, String unit, double average, double peak, bool hasFailures) {
+  final l10n = AppLocalizations.of(context);
+  return Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      if (average > 0)
+        _chartChip(
+          Icons.horizontal_rule,
+          l10n.avgLabel(_trim(average), unit),
+          AppColors.tertiary,
+        ),
+      _chartChip(
+        Icons.keyboard_double_arrow_up,
+        l10n.peakLabel(_trim(peak), unit),
+        AppColors.primary,
+      ),
+      if (hasFailures)
+        _chartChip(
+          Icons.error_outline,
+          l10n.failedDays,
+          AppColors.error,
+        ),
+    ],
+  );
+}
+
+Widget _chartChip(IconData icon, String label, Color color) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: color.withValues(alpha: 0.25)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: color),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: GoogleFonts.inter(
+              fontSize: 11, fontWeight: FontWeight.w600, color: color),
+        ),
+      ],
+    ),
+  );
+}
 }

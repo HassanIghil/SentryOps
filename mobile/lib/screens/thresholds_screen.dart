@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../l10n/generated/app_localizations.dart';
 import '../providers/thresholds_provider.dart';
 import '../theme/app_theme.dart';
 
@@ -45,24 +46,24 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
   }
 
   Future<void> _deleteThreshold(int id) async {
+    final l10n = AppLocalizations.of(context);
     final provider = context.read<ThresholdsProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Rule?'),
-        content: const Text(
-            'Are you sure you want to permanently delete this alert threshold rule?'),
+        title: Text(l10n.deleteRuleQ),
+        content: Text(l10n.deleteRuleConfirm),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             style: FilledButton.styleFrom(
                 backgroundColor: Colors.red.shade700),
-            child: const Text('Delete'),
+            child: Text(l10n.delete),
           ),
         ],
       ),
@@ -73,8 +74,7 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
         await provider.deleteThreshold(id);
       } catch (e) {
         messenger.showSnackBar(
-          const SnackBar(
-              content: Text('Failed to delete threshold rule')),
+          SnackBar(content: Text(l10n.deleteFailed)),
         );
       }
     }
@@ -89,7 +89,7 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
       backgroundColor: AppColors.background,
       appBar: canPop
           ? AppBar(
-              title: const Text('Alert Thresholds'),
+              title: Text(AppLocalizations.of(context).alertThresholds),
               automaticallyImplyLeading: true,
             )
           : null,
@@ -144,7 +144,7 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
                               ),
                               const SizedBox(height: 24),
                               Text(
-                                'No Rules Configured',
+                                AppLocalizations.of(context).noRules,
                                 style: GoogleFonts.inter(
                                     fontSize: 20,
                                     fontWeight:
@@ -152,7 +152,7 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Tap the Add button below to define backup threshold parameters.',
+                                AppLocalizations.of(context).noRulesSubtitle,
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.inter(
                                     color: AppColors.secondary,
@@ -171,6 +171,7 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
                       separatorBuilder: (_, __) =>
                           const SizedBox(height: 12),
                       itemBuilder: (context, index) {
+                        final l10n = AppLocalizations.of(context);
                         final t = thresholds[index];
                         final int? serverId =
                             t['server_id'] as int?;
@@ -192,36 +193,33 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
                         String metricLabel = metric;
                         String unit = '';
                         if (metric == 'volume_bytes') {
-                          metricLabel = 'Backup Volume';
+                          metricLabel = l10n.backupVolume;
                           unit = 'GB';
                         } else if (metric ==
                             'duration_seconds') {
-                          metricLabel = 'Sync Duration';
+                          metricLabel = l10n.syncDuration;
                           unit = 'sec';
                         } else if (metric ==
                             'disk_free_percent') {
-                          metricLabel =
-                              'Disk Free Space';
+                          metricLabel = l10n.diskFree;
                           unit = '%';
                         }
 
                         String opLabel = op;
                         if (op == 'lt') {
-                          opLabel = 'less than';
+                          opLabel = l10n.opLessThan;
                         }
                         if (op == 'gt') {
-                          opLabel = 'greater than';
+                          opLabel = l10n.opGreaterThan;
                         }
                         if (op == 'lte') {
-                          opLabel =
-                              'less or equal';
+                          opLabel = l10n.opLessOrEqual;
                         }
                         if (op == 'gte') {
-                          opLabel =
-                              'greater or equal';
+                          opLabel = l10n.opGreaterOrEqual;
                         }
                         if (op == 'eq') {
-                          opLabel = 'equal';
+                          opLabel = l10n.opEqual;
                         }
 
                         double displayVal =
@@ -391,8 +389,9 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
                                                   child: Text(
                                                     serverId !=
                                                             null
-                                                        ? 'Server ID: $serverId'
-                                                        : 'Global Rule',
+                                                        ? l10n.serverIdLabel(
+                                                            '$serverId')
+                                                        : l10n.globalRule,
                                                     style: GoogleFonts
                                                         .inter(
                                                       fontWeight:
@@ -444,7 +443,12 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
                                             const SizedBox(
                                                 height: 8),
                                             Text(
-                                              'Alert if $metricLabel is $opLabel ${displayVal.toStringAsFixed(1)} $sizeUnit',
+                                              l10n.alertIfLine(
+                                                  metricLabel,
+                                                  opLabel,
+                                                  displayVal
+                                                      .toStringAsFixed(1),
+                                                  sizeUnit),
                                               style:
                                                   GoogleFonts.inter(
                                                 fontWeight:
@@ -488,8 +492,8 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
                                                   child:
                                                       Text(
                                                     active
-                                                        ? 'Active'
-                                                        : 'Paused',
+                                                        ? l10n.active
+                                                        : l10n.paused,
                                                     style:
                                                         GoogleFonts.inter(
                                                       color: active
@@ -518,7 +522,7 @@ class _ThresholdsScreenState extends State<ThresholdsScreen>
                                                 .error,
                                             size: 20),
                                         tooltip:
-                                            'Delete rule',
+                                            l10n.deleteRule,
                                         onPressed: () =>
                                             _deleteThreshold(
                                                 t['id']),

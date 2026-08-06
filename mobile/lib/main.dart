@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'l10n/generated/app_localizations.dart';
 import 'models/alert_threshold.dart';
 import 'models/server.dart';
 import 'providers/dashboard_provider.dart';
 import 'providers/insights_provider.dart';
+import 'providers/locale_provider.dart';
 import 'providers/server_logs_provider.dart';
 import 'providers/servers_provider.dart';
 import 'providers/thresholds_provider.dart';
@@ -34,6 +36,7 @@ void main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AppState()),
+        ChangeNotifierProvider(create: (_) => LocaleProvider()),
         Provider<ApiService>(create: (_) => ApiService()),
         // Per-domain data providers. Created once here so their state
         // survives across screen navigations (kept cached in memory).
@@ -73,60 +76,70 @@ class SentryOpsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'SentryOps',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      navigatorKey: PushService.navigatorKey,
-      initialRoute: '/',
-      onGenerateRoute: (settings) {
-        if (settings.name == '/') {
-          return MaterialPageRoute(builder: (_) => const SplashScreen());
+    return Consumer<LocaleProvider>(
+      builder: (context, localeProvider, _) {
+        if (!localeProvider.initialized) {
+          localeProvider.init();
         }
-        if (settings.name == '/login') {
-          return MaterialPageRoute(builder: (_) => const LoginScreen());
-        }
-        if (settings.name == '/dashboard') {
-          return MaterialPageRoute(builder: (_) => const Shell());
-        }
-        if (settings.name == '/thresholds') {
-          return MaterialPageRoute(builder: (_) => const ThresholdsScreen());
-        }
-        if (settings.name == '/thresholds/new') {
-          final args = settings.arguments;
-          if (args is AlertThreshold) {
-            return MaterialPageRoute(
-              builder: (_) => ThresholdFormScreen(threshold: args),
-            );
-          }
-          if (args is Map<String, dynamic>) {
-            if (args.containsKey('id')) {
+        return MaterialApp(
+          title: 'SentryOps',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          locale: localeProvider.locale,
+          supportedLocales: LocaleProvider.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          navigatorKey: PushService.navigatorKey,
+          initialRoute: '/',
+          onGenerateRoute: (settings) {
+            if (settings.name == '/') {
+              return MaterialPageRoute(builder: (_) => const SplashScreen());
+            }
+            if (settings.name == '/login') {
+              return MaterialPageRoute(builder: (_) => const LoginScreen());
+            }
+            if (settings.name == '/dashboard') {
+              return MaterialPageRoute(builder: (_) => const Shell());
+            }
+            if (settings.name == '/thresholds') {
+              return MaterialPageRoute(builder: (_) => const ThresholdsScreen());
+            }
+            if (settings.name == '/thresholds/new') {
+              final args = settings.arguments;
+              if (args is AlertThreshold) {
+                return MaterialPageRoute(
+                  builder: (_) => ThresholdFormScreen(threshold: args),
+                );
+              }
+              if (args is Map<String, dynamic>) {
+                if (args.containsKey('id')) {
+                  return MaterialPageRoute(
+                    builder:
+                        (_) => ThresholdFormScreen(
+                          threshold: AlertThreshold.fromJson(args),
+                        ),
+                  );
+                }
+                return MaterialPageRoute(
+                  builder: (_) => ThresholdFormScreen(preset: args),
+                );
+              }
+              return MaterialPageRoute(builder: (_) => const ThresholdFormScreen());
+            }
+            if (settings.name == '/notifications') {
+              return MaterialPageRoute(builder: (_) => const NotificationsScreen());
+            }
+            if (settings.name == '/settings') {
+              return MaterialPageRoute(builder: (_) => const SettingsScreen());
+            }
+            if (settings.name == '/server-detail') {
+              final server = settings.arguments as Server;
               return MaterialPageRoute(
-                builder:
-                    (_) => ThresholdFormScreen(
-                      threshold: AlertThreshold.fromJson(args),
-                    ),
+                builder: (_) => ServerDetailScreen(server: server),
               );
             }
-            return MaterialPageRoute(
-              builder: (_) => ThresholdFormScreen(preset: args),
-            );
-          }
-          return MaterialPageRoute(builder: (_) => const ThresholdFormScreen());
-        }
-        if (settings.name == '/notifications') {
-          return MaterialPageRoute(builder: (_) => const NotificationsScreen());
-        }
-        if (settings.name == '/settings') {
-          return MaterialPageRoute(builder: (_) => const SettingsScreen());
-        }
-        if (settings.name == '/server-detail') {
-          final server = settings.arguments as Server;
-          return MaterialPageRoute(
-            builder: (_) => ServerDetailScreen(server: server),
-          );
-        }
-        return MaterialPageRoute(builder: (_) => const LoginScreen());
+            return MaterialPageRoute(builder: (_) => const LoginScreen());
+          },
+        );
       },
     );
   }
@@ -221,27 +234,28 @@ class _ShellState extends State<Shell> {
                 SnackBar(
                   behavior: SnackBarBehavior.floating,
                   duration: const Duration(milliseconds: 2000),
-                  content: const Text('Tap back again to exit'),
+                  content: Text(AppLocalizations.of(context).tapBackAgainToExit),
                 ),
               );
           },
           child: Scaffold(
             // Clean frosted-glass top bar
             appBar: AppBar(
+              automaticallyImplyLeading: false,
               title: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     width: 28,
                     height: 28,
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       color: AppColors.primaryContainer,
-                      borderRadius: BorderRadius.zero,
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    child: const Icon(
-                      Icons.shield,
-                      color: Colors.white,
-                      size: 16,
+                    child: Image.asset(
+                      'assets/logos/sentryops_splash_logo.png',
+                      fit: BoxFit.cover,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -259,14 +273,14 @@ class _ShellState extends State<Shell> {
               actions: [
                 IconButton(
                   icon: const Icon(Icons.notifications_outlined),
-                  tooltip: 'Notifications',
+                  tooltip: AppLocalizations.of(context).notifications,
                   color: AppColors.secondary,
                   onPressed:
                       () => Navigator.pushNamed(context, '/notifications'),
                 ),
                 IconButton(
                   icon: const Icon(Icons.settings_outlined),
-                  tooltip: 'Settings',
+                  tooltip: AppLocalizations.of(context).settings,
                   color: AppColors.secondary,
                   onPressed: () => Navigator.pushNamed(context, '/settings'),
                 ),
@@ -283,14 +297,15 @@ class _ShellState extends State<Shell> {
                     final lastSync = connectivity.lastSuccessfulSync;
                     final String text;
                     if (lastSync == null) {
-                      text = 'Offline — server unreachable';
+                      text = AppLocalizations.of(context).offlineServerUnreachable;
                     } else {
                       final isRecent =
                           DateTime.now().difference(lastSync).inHours < 24;
-                      text =
-                          isRecent
-                              ? 'Offline — showing data from ${DateFormat('HH:mm').format(lastSync)}'
-                              : 'Offline — showing data from ${DateFormat('MMM d, HH:mm').format(lastSync)}';
+                      text = AppLocalizations.of(context).offlineShowingDataTime(
+                            isRecent
+                                ? DateFormat('HH:mm').format(lastSync)
+                                : DateFormat('MMM d, HH:mm').format(lastSync),
+                          );
                     }
                     return Container(
                       width: double.infinity,
@@ -340,7 +355,7 @@ class _ShellState extends State<Shell> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Email not verified',
+                            AppLocalizations.of(context).emailNotVerified,
                             style: GoogleFonts.inter(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -363,7 +378,7 @@ class _ShellState extends State<Shell> {
                                       ),
                                     )
                                     : Text(
-                                      'Verify',
+                                      AppLocalizations.of(context).verify,
                                       style: GoogleFonts.inter(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
@@ -396,21 +411,21 @@ class _ShellState extends State<Shell> {
             bottomNavigationBar: NavigationBar(
               selectedIndex: state.selectedTab,
               onDestinationSelected: (i) => state.selectedTab = i,
-              destinations: const [
+              destinations: [
                 NavigationDestination(
                   icon: Icon(Icons.dashboard_outlined),
                   selectedIcon: Icon(Icons.dashboard),
-                  label: 'Overview',
+                  label: AppLocalizations.of(context).overview,
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.tune_outlined),
                   selectedIcon: Icon(Icons.tune),
-                  label: 'Thresholds',
+                  label: AppLocalizations.of(context).thresholds,
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.auto_awesome_outlined),
                   selectedIcon: Icon(Icons.auto_awesome),
-                  label: 'AI Insights',
+                  label: AppLocalizations.of(context).aiInsights,
                 ),
               ],
             ),
@@ -427,7 +442,7 @@ class _ShellState extends State<Shell> {
                         }
                       },
                       icon: const Icon(Icons.add),
-                      label: const Text('Add Rule'),
+label: Text(AppLocalizations.of(context).addRule),
                     )
                     : null,
           ),

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../l10n/generated/app_localizations.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/auth_scaffold.dart';
+import '../widgets/otp_code_field.dart';
 
 class TwoFactorScreen extends StatefulWidget {
   final String partialToken;
@@ -13,32 +16,39 @@ class TwoFactorScreen extends StatefulWidget {
 }
 
 class _TwoFactorScreenState extends State<TwoFactorScreen> {
-  final _code = TextEditingController();
   final _recovery = TextEditingController();
+  String _code = '';
   bool _loading = false;
   bool _useRecovery = false;
   String? _error;
 
+  @override
+  void dispose() {
+    _recovery.dispose();
+    super.dispose();
+  }
+
   Future<void> _submitCode() async {
-    final code = _code.text.trim();
-    if (code.length != 6) {
-      setState(() => _error = 'Enter the 6-digit code from your authenticator app.');
+    final l10n = AppLocalizations.of(context);
+    if (_code.length != 6) {
+      setState(() => _error = l10n.enterAuthCode);
       return;
     }
     setState(() { _loading = true; _error = null; });
-    final result = await context.read<ApiService>().twoFactorChallenge(widget.partialToken, code);
+    final result = await context.read<ApiService>().twoFactorChallenge(widget.partialToken, _code);
     if (!mounted) return;
     if (result.success) {
       Navigator.pop(context, true);
     } else {
-      setState(() { _error = result.error ?? 'Invalid code.'; _loading = false; });
+      setState(() { _error = result.error ?? l10n.invalidCode; _loading = false; });
     }
   }
 
   Future<void> _submitRecovery() async {
+    final l10n = AppLocalizations.of(context);
     final code = _recovery.text.trim();
     if (code.isEmpty) {
-      setState(() => _error = 'Enter a recovery code.');
+      setState(() => _error = l10n.enterRecoveryCode);
       return;
     }
     setState(() { _loading = true; _error = null; });
@@ -47,123 +57,204 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
     if (result.success) {
       Navigator.pop(context, true);
     } else {
-      setState(() { _error = result.error ?? 'Invalid recovery code.'; _loading = false; });
+      setState(() { _error = result.error ?? l10n.invalidRecoveryCode; _loading = false; });
     }
   }
 
   @override
-  void dispose() {
-    _code.dispose();
-    _recovery.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    return AuthScaffold(
+      showBack: true,
+      child: _useRecovery ? _recoveryView() : _codeView(),
+    );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Two-Factor Authentication')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 400),
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: AppColors.outline.withValues(alpha: 0.4)),
+  Widget _codeView() {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Icon(Icons.security, size: 44, color: AppColors.primary),
+        const SizedBox(height: 20),
+        Text(
+          l10n.twoFactorAuth,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+              fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l10n.enterAuthCode,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+              fontSize: 14, color: AppColors.secondary, height: 1.4),
+        ),
+        const SizedBox(height: 28),
+        OtpCodeField(
+          autofocus: true,
+          error: _error != null,
+          onChanged: (value) => _code = value,
+          onCompleted: (_) => _submitCode(),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          _errorBanner(_error!),
+        ],
+        const SizedBox(height: 20),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: FilledButton(
+            onPressed: _loading ? null : _submitCode,
+            style: FilledButton.styleFrom(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              backgroundColor: AppColors.primary,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.security, size: 48, color: AppColors.primary),
-                const SizedBox(height: 20),
-                Text(
-                  _useRecovery ? 'Recovery Code' : 'Two-Factor Auth',
-                  style: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _useRecovery
-                      ? 'Enter one of your recovery codes to sign in.'
-                      : 'Enter the 6-digit code from your authenticator app.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(fontSize: 14, color: AppColors.secondary, height: 1.4),
-                ),
-                const SizedBox(height: 24),
-                if (!_useRecovery) ...[
-                  TextField(
-                    controller: _code,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 8),
-                    decoration: const InputDecoration(
-                      counterText: '',
-                      labelText: 'Authentication Code',
-                      hintText: '000000',
-                    ),
-                    onSubmitted: (_) => _submitCode(),
+            child: _loading
+                ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2.5),
+                  )
+                : Text(
+                    l10n.verify,
+                    style: GoogleFonts.inter(
+                        fontSize: 16, fontWeight: FontWeight.w700),
                   ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_error!, style: GoogleFonts.inter(color: AppColors.error, fontSize: 13)),
-                  ],
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: _loading ? null : _submitCode,
-                      child: _loading
-                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Text('Verify'),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextButton(
-                    onPressed: () {
-                      setState(() { _useRecovery = true; _error = null; });
-                    },
-                    child: const Text('Use a Recovery Code'),
-                  ),
-                ] else ...[
-                  TextField(
-                    controller: _recovery,
-                    decoration: const InputDecoration(
-                      labelText: 'Recovery Code',
-                      hintText: 'XXXXX-XXXXX',
-                      prefixIcon: Icon(Icons.vpn_key_outlined),
-                    ),
-                    onSubmitted: (_) => _submitRecovery(),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_error!, style: GoogleFonts.inter(color: AppColors.error, fontSize: 13)),
-                  ],
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: _loading ? null : _submitRecovery,
-                      child: _loading
-                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Text('Verify Recovery Code'),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextButton(
-                    onPressed: () {
-                      setState(() { _useRecovery = false; _error = null; });
-                    },
-                    child: const Text('Use Authenticator Code'),
-                  ),
-                ],
-              ],
-            ),
           ),
         ),
+        const SizedBox(height: 16),
+        TextButton(
+          onPressed: () {
+            setState(() { _useRecovery = true; _error = null; });
+          },
+          child: Text(
+            l10n.useRecoveryCode,
+            style: GoogleFonts.inter(
+                fontWeight: FontWeight.w600, color: AppColors.secondary),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _recoveryView() {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Icon(Icons.vpn_key_outlined, size: 44, color: AppColors.primary),
+        const SizedBox(height: 20),
+        Text(
+          l10n.recoveryCode,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+              fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l10n.enterRecoveryCode,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+              fontSize: 14, color: AppColors.secondary, height: 1.4),
+        ),
+        const SizedBox(height: 28),
+        TextField(
+          controller: _recovery,
+          autocorrect: false,
+          style: GoogleFonts.inter(fontSize: 14),
+          decoration: InputDecoration(
+            labelText: l10n.recoveryCode,
+            prefixIcon: const Icon(Icons.vpn_key_outlined, size: 20),
+            hintText: l10n.recoveryCodeHint,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            filled: true,
+            fillColor: AppColors.surfaceContainer,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide:
+                  BorderSide(color: AppColors.outline.withValues(alpha: 0.35)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide:
+                  BorderSide(color: AppColors.outline.withValues(alpha: 0.35)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(
+                  color: AppColors.primary.withValues(alpha: 0.5), width: 1.5),
+            ),
+          ),
+          onSubmitted: (_) => _submitRecovery(),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          _errorBanner(_error!),
+        ],
+        const SizedBox(height: 20),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: FilledButton(
+            onPressed: _loading ? null : _submitRecovery,
+            style: FilledButton.styleFrom(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              backgroundColor: AppColors.primary,
+            ),
+            child: _loading
+                ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2.5),
+                  )
+                : Text(
+                    l10n.verifyRecoveryCode,
+                    style: GoogleFonts.inter(
+                        fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextButton(
+          onPressed: () {
+            setState(() { _useRecovery = false; _error = null; });
+          },
+          child: Text(
+            l10n.useAuthenticatorCode,
+            style: GoogleFonts.inter(
+                fontWeight: FontWeight.w600, color: AppColors.secondary),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _errorBanner(String message) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.errorContainer.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.error.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline, color: AppColors.error, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: GoogleFonts.inter(
+                  color: AppColors.error, fontSize: 13, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ],
       ),
     );
   }

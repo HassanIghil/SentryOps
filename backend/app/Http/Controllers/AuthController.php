@@ -144,23 +144,28 @@ class AuthController extends Controller
     public function forgotPassword(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'email' => ['required', 'email', 'exists:users,email'],
+            'email' => ['required', 'email'],
         ]);
 
         $email = $data['email'];
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
-        DB::table('password_reset_tokens')->updateOrInsert(
-            ['email' => $email],
-            ['token' => $code, 'created_at' => now()]
-        );
-
         $user = User::where('email', $email)->first();
-        $user->notify(new CustomResetPassword($code));
+
+        // Always respond the same way whether or not the account exists,
+        // so we don't leak which emails are registered (user enumeration).
+        if ($user) {
+            DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $email],
+                ['token' => $code, 'created_at' => now()]
+            );
+
+            $user->notify(new CustomResetPassword($code));
+        }
 
         $response = ['message' => 'Password reset code sent to your email.'];
 
-        if (app()->environment('local')) {
+        if (app()->environment('local') && $user) {
             $response['reset_token'] = $code;
         }
 
@@ -201,6 +206,27 @@ class AuthController extends Controller
         DB::table('password_reset_tokens')->where('email', $data['email'])->delete();
 
         return response()->json(['message' => 'Password reset successfully.']);
+    }
+
+    public function changePassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user = $request->user();
+
+        if (! $user || ! Hash::check($data['current_password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Current password is incorrect.'],
+            ]);
+        }
+
+        $user->password = $data['password'];
+        $user->save();
+
+        return response()->json(['message' => 'Password changed successfully.']);
     }
 
     public function resendVerification(Request $request): JsonResponse
@@ -271,6 +297,21 @@ class AuthController extends Controller
         ]);
     }
 
+    public function updatePushAlerts(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        $user = $request->user();
+        $user->push_alerts_enabled = $data['enabled'];
+        $user->save();
+
+        return response()->json([
+            'user' => $this->userPayload($user),
+        ]);
+    }
+
     public function logout(Request $request): JsonResponse
     {
         $request->user()->currentAccessToken()->delete();
@@ -285,6 +326,7 @@ class AuthController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'email_verified_at' => $user->email_verified_at?->toISOString(),
+            'push_alerts_enabled' => (bool) $user->push_alerts_enabled,
         ];
     }
 }

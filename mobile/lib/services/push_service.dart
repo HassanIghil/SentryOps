@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_service.dart';
 import 'notification_service.dart';
@@ -75,6 +76,16 @@ class PushService {
 
   static bool get isSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
+  static Future<bool> alertsEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool('push_alerts_enabled') ?? true;
+  }
+
+  static Future<void> setAlertsEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('push_alerts_enabled', enabled);
+  }
+
   /// Initialize Firebase + FCM and wire message handlers.
   /// Call once at app startup, before runApp.
   /// No-op on web/desktop (FCM is a native-mobile channel).
@@ -98,6 +109,7 @@ class PushService {
   /// Send the device FCM token to the backend so pushes can target this phone.
   static Future<void> registerToken(ApiService api) async {
     if (!isSupported) return;
+    if (!await alertsEnabled()) return;
     final token = await _currentToken();
     if (token == null) return;
     await api.registerDevice(token, Platform.isIOS ? 'ios' : 'android');
