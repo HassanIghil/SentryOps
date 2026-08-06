@@ -581,6 +581,24 @@ abstract class AppLocalizations {
   /// **'Notifications cleared'**
   String get notificationsCleared;
 
+  /// No description provided for @alertsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts'**
+  String get alertsLabel;
+
+  /// No description provided for @unread.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread'**
+  String get unread;
+
+  /// No description provided for @read.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get read;
+
   /// No description provided for @serverUnreachableLocal.
   ///
   /// In en, this message translates to:
@@ -892,6 +910,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete rule'**
   String get deleteRule;
+
+  /// No description provided for @rulesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules'**
+  String get rulesLabel;
+
+  /// No description provided for @aiRules.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Rules'**
+  String get aiRules;
 
   /// No description provided for @backupVolumeMetric.
   ///

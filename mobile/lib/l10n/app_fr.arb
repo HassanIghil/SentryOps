@@ -89,6 +89,9 @@
   "clearAll": "Tout effacer",
   "markAllRead": "Tout marquer comme lu",
   "notificationsCleared": "Notifications effacées",
+  "alertsLabel": "Alertes",
+  "unread": "Non lues",
+  "read": "Lues",
   "serverUnreachableLocal": "Serveur inaccessible — affichage de l'historique local",
   "requestFailed": "Échec de la requête ({code})",
   "noAlerts": "Aucune alerte",
@@ -143,6 +146,8 @@
   "active": "Actif",
   "paused": "En pause",
   "deleteRule": "Supprimer la règle",
+  "rulesLabel": "Règles",
+  "aiRules": "Règles IA",
 
   "backupVolumeMetric": "Volume de sauvegarde",
   "syncDurationSeconds": "Durée de synchronisation (secondes)",

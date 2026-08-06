@@ -16,10 +16,16 @@ class NotificationsScreen extends StatefulWidget {
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends State<NotificationsScreen> {
+class _NotificationsScreenState extends State<NotificationsScreen>
+    with TickerProviderStateMixin {
+  static const _warning = Color(0xFFB45309);
+
   List<NotificationEvent> _items = [];
   bool _fromServer = false;
   bool _loading = true;
+
+  AnimationController? _skeletonController;
+  Animation<double>? _skeletonPulse;
 
   @override
   void initState() {
@@ -30,8 +36,25 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   void dispose() {
+    _skeletonController?.dispose();
     NotificationService.removeListener(_onLocalHistoryChanged);
     super.dispose();
+  }
+
+  bool get _reducedMotion => MediaQuery.disableAnimationsOf(context);
+
+  void _ensureSkeletonRunning() {
+    if (_reducedMotion) return;
+    if (_skeletonController?.isAnimating ?? false) return;
+    final controller = _skeletonController ??=
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 900),
+        );
+    _skeletonPulse ??= Tween<double>(begin: 0.45, end: 1.0).animate(
+      CurvedAnimation(parent: controller, curve: Curves.easeInOut),
+    );
+    controller.repeat(reverse: true);
   }
 
   void _onLocalHistoryChanged() {
@@ -138,10 +161,35 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final unreadCount = _items.where((e) => !e.isRead).length;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text(l10n.notifications),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.notifications),
+            if (unreadCount > 0) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _warning.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '$unreadCount',
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: _warning,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
         automaticallyImplyLeading: true,
         actions: [
           IconButton(
@@ -155,7 +203,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               tooltip: l10n.clearAll,
               onPressed: _clearAll,
             ),
-          if (_fromServer && _items.any((e) => !e.isRead))
+          if (_fromServer && unreadCount > 0)
             IconButton(
               icon: const Icon(Icons.done_all),
               tooltip: l10n.markAllRead,
@@ -169,128 +217,482 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return _buildSkeleton();
     }
 
     if (_items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+      return _buildEmpty();
+    }
+
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: _buildList(),
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Loading skeleton
+  // -------------------------------------------------------------------------
+  Widget _buildSkeleton() {
+    _ensureSkeletonRunning();
+    Widget skeletonCard() => Container(
+          height: 96,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+                color: AppColors.outline.withValues(alpha: 0.35)),
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Row(
             children: [
               Container(
-                width: 100,
-                height: 100,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.success.withAlpha(36),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.check_circle,
-                  size: 60,
-                  color: AppColors.success,
+                  color: AppColors.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              const SizedBox(height: 28),
-              Text(
-                AppLocalizations.of(context).noAlerts,
-                style: GoogleFonts.inter(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                _fromServer
-                    ? AppLocalizations.of(context).allSystemsOperational
-                    : AppLocalizations.of(context).noAlertsDevice,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.secondary,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 160,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 220,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-        ),
+        );
+
+    final cards = List.generate(
+      4,
+      (_) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: skeletonCard(),
+      ),
+    );
+
+    if (_reducedMotion) {
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: cards,
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: _items.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final event = _items[index];
-        final isFail = event.type == 'sync_fail';
-        final icon =
-            isFail ? Icons.error_outline : Icons.warning_amber_rounded;
-        final color = isFail ? AppColors.error : Colors.orange.shade700;
-        final time = DateFormat('MMM d, HH:mm').format(event.timestamp);
+    return FadeTransition(
+      opacity: _skeletonPulse!,
+      child: ListView(
+        padding: const EdgeInsets.all(24),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: cards,
+      ),
+    );
+  }
 
-        return Container(
-          decoration: BoxDecoration(
-            color: AppColors.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: color.withAlpha(77),
+  // -------------------------------------------------------------------------
+  // Empty state
+  // -------------------------------------------------------------------------
+  Widget _buildEmpty() {
+    final l10n = AppLocalizations.of(context);
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    color: AppColors.successContainer,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: AppColors.success.withValues(alpha: 0.3)),
+                  ),
+                  child: Icon(
+                    Icons.check_circle,
+                    size: 40,
+                    color: AppColors.success,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  l10n.noAlerts,
+                  style: GoogleFonts.inter(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _fromServer
+                      ? l10n.allSystemsOperational
+                      : l10n.noAlertsDevice,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    height: 1.4,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.secondary,
+                  ),
+                ),
+              ],
             ),
           ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 8,
+        ),
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Stats row + grouped list
+  // -------------------------------------------------------------------------
+  Widget _buildList() {
+    final l10n = AppLocalizations.of(context);
+    final unread = _items.where((e) => !e.isRead).toList();
+    final read = _items.where((e) => e.isRead).toList();
+    final failures = _items.where((e) => e.type == 'sync_fail').length;
+
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        if (!_fromServer) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.amber.shade50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.amber.shade200),
             ),
-            leading: Icon(icon, color: color, size: 28),
-            title: Row(
+            child: Row(
               children: [
+                Icon(Icons.history, size: 18, color: _warning),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    event.title,
+                    l10n.serverUnreachableLocal,
                     style: GoogleFonts.inter(
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      fontSize: 14,
+                      color: _warning,
                     ),
-                  ),
-                ),
-                if (_fromServer && !event.isRead)
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-              ],
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 4),
-                Text(
-                  event.body,
-                  style: GoogleFonts.inter(
-                    color: AppColors.secondary,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  time,
-                  style: GoogleFonts.inter(
-                    color: AppColors.outline,
-                    fontSize: 11,
                   ),
                 ),
               ],
             ),
           ),
-        );
-      },
+          const SizedBox(height: 20),
+        ],
+        Row(
+          children: [
+            Expanded(
+                child: _statCard(l10n.alertsLabel, '${_items.length}',
+                    Icons.notifications_outlined, AppColors.primary)),
+            const SizedBox(width: 12),
+            Expanded(
+                child: _statCard(l10n.unread, '${unread.length}',
+                    Icons.mark_email_unread_outlined, _warning)),
+            const SizedBox(width: 12),
+            Expanded(
+                child: _statCard(l10n.failed, '$failures',
+                    Icons.error_outline, AppColors.error)),
+          ],
+        ),
+        const SizedBox(height: 28),
+        if (unread.isNotEmpty) ...[
+          _groupHeader(l10n.unread, unread.length, _warning),
+          const SizedBox(height: 10),
+          ..._eventTiles(unread, 0),
+        ],
+        if (read.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          _groupHeader(l10n.read, read.length, AppColors.outline),
+          const SizedBox(height: 10),
+          ..._eventTiles(read, unread.length),
+        ],
+        const SizedBox(height: 20),
+      ],
     );
+  }
+
+  List<Widget> _eventTiles(List<NotificationEvent> events, int startIndex) {
+    return [
+      for (var i = 0; i < events.length; i++)
+        _eventCard(events[i], startIndex + i),
+    ];
+  }
+
+  Widget _groupHeader(String label, int count, Color color) {
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          label.toUpperCase(),
+          style: GoogleFonts.inter(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.12,
+            color: AppColors.secondary,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            '$count',
+            style: GoogleFonts.inter(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statCard(String label, String value, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.outline.withValues(alpha: 0.45)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.outline.withValues(alpha: 0.12),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+            spreadRadius: -3,
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(height: 12),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: GoogleFonts.inter(
+                  fontSize: 20, fontWeight: FontWeight.w700, color: color),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: GoogleFonts.inter(
+                color: AppColors.secondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.06),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Event card
+  // -------------------------------------------------------------------------
+  Widget _eventCard(NotificationEvent event, int index) {
+    final isFail = event.type == 'sync_fail';
+    final color = isFail ? AppColors.error : _warning;
+    final icon = isFail ? Icons.error_outline : Icons.warning_amber_rounded;
+    final unread = !event.isRead;
+
+    Widget card = Container(
+      decoration: BoxDecoration(
+        color: unread
+            ? AppColors.surfaceContainerLowest
+            : AppColors.surfaceContainerHigh.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: unread
+              ? AppColors.outline.withValues(alpha: 0.35)
+              : AppColors.outline.withValues(alpha: 0.15),
+        ),
+        boxShadow: unread
+            ? [
+                BoxShadow(
+                  color: AppColors.outline.withValues(alpha: 0.08),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                  spreadRadius: -2,
+                ),
+              ]
+            : null,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: unread
+                    ? color.withValues(alpha: 0.12)
+                    : AppColors.outline.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                icon,
+                color: unread ? color : AppColors.outline,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          event.title,
+                          style: GoogleFonts.inter(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            height: 1.3,
+                            color: unread
+                                ? AppColors.onSurface
+                                : AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      if (unread) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (event.body.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      event.body,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        color: unread
+                            ? AppColors.secondary
+                            : AppColors.outline,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    _formatTime(event.timestamp),
+                    style: GoogleFonts.inter(
+                      color: AppColors.outline,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (_reducedMotion) {
+      return Padding(padding: const EdgeInsets.only(bottom: 12), child: card);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.0, end: 1.0),
+        duration: Duration(milliseconds: 300 + (index * 50)),
+        curve: Curves.easeOut,
+        builder: (context, value, child) {
+          return Opacity(
+            opacity: value,
+            child: Transform.translate(
+              offset: Offset(0, 8 * (1 - value)),
+              child: child,
+            ),
+          );
+        },
+        child: card,
+      ),
+    );
+  }
+
+  String _formatTime(DateTime time) {
+    final l10n = AppLocalizations.of(context);
+    final now = DateTime.now();
+    final diff = now.difference(time);
+
+    if (diff.inMinutes < 1) {
+      return l10n.justNow;
+    }
+    if (diff.inHours < 1) {
+      return l10n.mAgo(diff.inMinutes);
+    }
+    if (diff.inDays < 1) {
+      return l10n.hAgo(diff.inHours);
+    }
+    return DateFormat('MMM d, HH:mm').format(time);
   }
 }

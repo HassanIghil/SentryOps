@@ -114,6 +114,9 @@
   "clearAll": "Clear all",
   "markAllRead": "Mark all read",
   "notificationsCleared": "Notifications cleared",
+  "alertsLabel": "Alerts",
+  "unread": "Unread",
+  "read": "Read",
   "serverUnreachableLocal": "Server unreachable — showing on-device history",
   "requestFailed": "Request failed ({code})",
   "@requestFailed": {
@@ -230,6 +233,8 @@
   "active": "Active",
   "paused": "Paused",
   "deleteRule": "Delete rule",
+  "rulesLabel": "Rules",
+  "aiRules": "AI Rules",
 
   "backupVolumeMetric": "Backup Volume",
   "syncDurationSeconds": "Sync Duration (Seconds)",

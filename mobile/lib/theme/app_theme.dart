@@ -51,6 +51,14 @@ abstract final class AppColors {
   // Semantic
   static const success = Color(0xFF0F9D58);
   static const successContainer = Color(0xFFE8F8F0);
+
+  // AI
+  static const ai = Color(0xFF7C3AED);
+  static const aiContainer = Color(0xFFEDE9FE);
+  static const aiOnContainer = Color(0xFF5B21B6);
+
+  // Splash
+  static const splashBackground = Color(0xFF0B1220);
 }
 
 /// Ambient shadow matching the mockup's `shadow-ambient`.

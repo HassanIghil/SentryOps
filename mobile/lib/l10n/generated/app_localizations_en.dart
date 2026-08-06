@@ -262,6 +262,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationsCleared => 'Notifications cleared';
 
   @override
+  String get alertsLabel => 'Alerts';
+
+  @override
+  String get unread => 'Unread';
+
+  @override
+  String get read => 'Read';
+
+  @override
   String get serverUnreachableLocal => 'Server unreachable — showing on-device history';
 
   @override
@@ -438,6 +447,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteRule => 'Delete rule';
+
+  @override
+  String get rulesLabel => 'Rules';
+
+  @override
+  String get aiRules => 'AI Rules';
 
   @override
   String get backupVolumeMetric => 'Backup Volume';
