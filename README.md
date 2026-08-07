@@ -89,6 +89,7 @@ SentryOps/
 │   │   ├── main.py          # API endpoints + summary orchestration
 │   │   ├── config.py        # Pydantic settings (env vars)
 │   │   ├── db.py            # MySQL/SQLite dual-dialect queries
+│   │   ├── cache.py         # Thread-safe in-memory TTL cache (60–300s per endpoint)
 │   │   ├── anomaly.py       # Isolation Forest + Z-score detection
 │   │   ├── forecast.py      # Holt-Winters volume + linear disk projection
 │   │   ├── predictive.py    # Heuristic failure risk rules
@@ -133,9 +134,10 @@ SentryOps/
 │   └── lib/
 │       ├── main.dart         # App entry, routes, providers, shell
 │       ├── models/           # Server, SyncLog, AlertThreshold
-│       ├── providers/        # 5 ChangeNotifier providers
-│       ├── screens/          # 11 screens
-│       ├── services/         # ApiService, NotificationService
+│       ├── providers/        # 6 ChangeNotifier providers
+│       ├── screens/          # 14 screens
+│       ├── services/         # API, notifications, push, biometric, cache
+│       ├── l10n/             # app_en.arb / app_fr.arb + generated (gen_l10n)
 │       └── theme/            # AppColors, text theme
 │
 ├── docker-compose.yml        # 5 services (mysql, backend, ai, pma) + 3 simulators (profile-only)
@@ -143,15 +145,22 @@ SentryOps/
 │   ├── rclone_parser.py       # Parse rclone stdout/stderr → structured dict
 │   ├── rclone_backup_agent.py # Agent that runs rclone sync & POSTs to API
 │   ├── rclone-backup-agent.py # CLI entry-point shim
-│   ├── test_rclone_parser.py  # 7 parser unit tests
-│   ├── test_rclone_agent.py   # 20 agent tests (fixtures, HTTP, outbox/retry)
 │   ├── README_agent.md        # Agent deployment docs
-│   ├── bootstrap_servers.py   # Seed servers in DB
-│   └── fixtures/              # 3 sample rclone logs (success, failure, partial)
+│   └── bootstrap_servers.py   # Seed servers in DB
+├── ml/                       # Backup telemetry simulation + model training
+│   ├── export_sync_logs.sql  # SQLite export of sync_logs
+│   ├── prepare_dataset.py    # Builds leakage-safe feature rows
+│   ├── train_failure_model.py# Trains + evaluates logistic regression
+│   └── README.md             # Simulator & training pipeline docs
+├── TESTING_EFFICIENCY/       # Standalone Pest 5 + k6 test suite (dev-only, untracked)
+│   ├── SyncLogApiTest.php    # 18 Pest 5 API tests (ingest, stats, thresholds, AI recs)
+│   ├── load-test-k6.js       # k6 load test: 0→5→15 VUs, 7-min ramp
+│   ├── stress-test-k6.js     # k6 stress test: 50 concurrent agents → ingest
+│   ├── run-tests.ps1 / .sh   # Cross-platform runners (pest|k6|stress|all)
+│   └── REPORT.md             # 27× p95 gain after caching + index optimizations
 ├── docs/
 │   ├── PLAN.md
 │   └── DEMO_CHECKLIST.md
-└── artifacts/                # Shared model artifacts volume
 ```
 
 ---
@@ -257,10 +266,38 @@ Uses Mailtrap Sending API for actual delivery. Custom mail transport registered 
 | `anomaly.py` | Z-score (fallback) | numpy | Online | Fallback when < 28 samples |
 | `forecast.py` | Holt-Winters Additive Trend | statsmodels | Online | Daily backup volume forecast |
 | `forecast.py` | Linear Regression (fallback) | numpy | Online | Fallback if Holt-Winters diverges |
-| `predictor.py` | Logistic Regression | sklearn/joblib | **Pre-trained** | Failure probability per sync run (16 engineered features) |
+| `predictor.py` | Logistic Regression | sklearn/joblib | **Pre-trained** | Failure probability per sync run (16 features, threshold ≥ 0.5) |
 | `predictive.py` | Heuristic rules | — | Online | Impending failure risk tiers |
 | `thresholds.py` | Percentile stats | pandas | Online | Dynamic alert thresholds |
 | `runbooks.py` | Decision tree | — | Online | Runbook action generation |
+
+### Failure Prediction (Logistic Regression)
+
+The only **pre-trained** model. Built offline with `ml/` pipeline, served by `predictor.py`:
+
+- **Training** (`ml/train_failure_model.py`): a scikit-learn `Pipeline` of `StandardScaler → LogisticRegression(max_iter=2000, class_weight="balanced")`, trained on a chronological 80/20 split (no temporal leakage). Evaluated via ROC-AUC, average precision, and a confusion matrix; artifact + metrics written to `artifacts/failure_logistic.joblib` / `failure_metrics.json`.
+- **Scoring** (`predictor.py`): for each server, the latest sync run's 16 features are fed through the scaler, then `predict_proba()[:, 1]` yields `failure_probability`. A run is flagged `predicted_failure` when the probability reaches **≥ 0.5**. Lags `lag_1/2/3/12` are computed per-server from normalized volume so the current run never leaks into its own predictors.
+- **Missing model:** if the artifact is absent, the endpoint returns `model_available: false` and empty predictions.
+
+**16 features** (from `ml/` feature builder): `volume_gb, duration_seconds, bandwidth_mbps, files_log1p, hour, day_of_week, is_weekend, hour_sin, hour_cos, failure_rate_prev_3, failure_rate_prev_10, volume_gb_mean_prev_3, volume_gb_mean_prev_10, bandwidth_mbps_mean_prev_3, bandwidth_mbps_mean_prev_10, runs_seen`
+
+### Impending Failure Alerts (Heuristic Rules)
+
+`predictive.py` applies interpretable rules to z-scores of `volume_copied_bytes`, `duration_seconds`, `bandwidth_bps`, `files_transferred` (|z| > 3 counts as an anomaly):
+
+| Condition (last 7 days) | Risk | Timeframe | Confidence |
+|---|---|---|---|
+| ≥ 3 anomalies AND failure rate > 10% | `high` | 24h | `min(0.95, 0.5 + anomalies × 0.1)` |
+| ≥ 2 anomalies | `medium` | 48h | `min(0.85, 0.3 + anomalies × 0.15)` |
+| Anomalies accelerating week-over-week | `low` | 7d | `0.5` |
+
+### Anomaly Detection (Online)
+
+`anomaly.py` runs **Isolation Forest** (`contamination = 0.05`, default in `config.py`) that fits per request on 4 metrics and scores runs via `decision_function`. Confidence = `1 − |anomaly_score|`. With fewer than **28 samples** it falls back to a **Z-score** test (`|z| > 3`).
+
+### Volume Forecast (Online)
+
+`forecast.py` fits **Holt-Winters additive trend** (statsmodels) on daily volumes, projecting `forecast_horizon_days = 7` days ahead, plus a disk-pressure projection from the linear trend of cumulative bytes. If Holt-Winters diverges, it falls back to a **linear regression** of the volume series.
 
 ### Risk Scoring Algorithm
 
@@ -273,11 +310,6 @@ Each server gets a 0-100 risk score from `_build_server_insights()`:
 - **Cap:** 100 max
 - **Severity thresholds:** ≥80 critical, ≥55 high, ≥30 medium, else low
 
-### Feature Engineering (for Logistic Regression)
-
-16 features extracted per sync run:
-`volume_gb, duration_seconds, bandwidth_mbps, files_log1p, hour, day_of_week, is_weekend, hour_sin, hour_cos, failure_rate_prev_3, failure_rate_prev_10, volume_gb_mean_prev_3, volume_gb_mean_prev_10, bandwidth_mbps_mean_prev_3, bandwidth_mbps_mean_prev_10, runs_seen`
-
 ---
 
 ## Flutter Mobile App
@@ -286,12 +318,13 @@ Each server gets a 0-100 risk score from `_build_server_insights()`:
 
 | Route | Screen | Description |
 |-------|--------|-------------|
-| `/` | `LoginScreen` | Entry point, email/password + 2FA flow |
-| `/dashboard` | `Shell` (bottom nav) | Main app shell with 3 tabs |
+| `/` | `SplashScreen` | Branded splash, restores session + app language |
+| `/login` | `LoginScreen` | Email/password + 2FA flow |
+| `/dashboard` | `Shell` (bottom nav) | Main app shell with tabs + FCM badge |
 | `/thresholds` | `ThresholdsScreen` | Alert threshold rules list |
 | `/thresholds/new` | `ThresholdFormScreen` | Create/edit alert rule |
-| `/notifications` | `NotificationsScreen` | Health status display |
-| `/settings` | `SettingsScreen` | Profile, preferences, sign out |
+| `/notifications` | `NotificationsScreen` | Server-persisted alert feed |
+| `/settings` | `SettingsScreen` | Profile, preferences, biometrics, sign out |
 | `/server-detail` | `ServerDetailScreen` | Per-server metrics + sync logs |
 
 ### Bottom Navigation Tabs
@@ -299,33 +332,42 @@ Each server gets a 0-100 risk score from `_build_server_insights()`:
 | Tab | Screen | Description |
 |-----|--------|-------------|
 | 0 — Overview | `DashboardScreen` | Summary cards + server list + volume chart |
-| 1 — Thresholds | `ThresholdsScreen` | Alert rules CRUD (FAB on this tab) |
+| 1 — Thresholds | `ThresholdsScreen` | Alert rules grouped by Active/Paused with AI badges |
 | 2 — AI Insights | `InsightsScreen` | Full AI dashboard with priority servers, anomalies, forecast |
 
 ### Auth Flow
 
 ```
-Login ─→ 2FA Gate? ─→ TwoFactorScreen ─→ Dashboard
-  │                        ↑
+Splash ─→ Login ─→ 2FA Gate? ─→ TwoFactorScreen ─→ Dashboard
+  │                           ↑
   └── ForgotPassword ─→ ResetPassword ─→ Login
        (email → 6-digit code → new password)
 
+Dashboard ←── Biometric unlock (biometric_sign_in)
 Dashboard → Settings → VerifyEmailScreen ─→ (pop true) → Settings reload
 ```
 
 ### Screens Detail
 
+**`SplashScreen`** — Solid `#0B1220` branded splash (mobile/desktop/web), auto-restores the auth token and locale from `SharedPreferences`.
+
 **`DashboardScreen`** — Summary cards (sync runs, failed, volume copied) + server list with risk badges + backup volume line chart (fl_chart). Pull-to-refresh.
 
 **`InsightsScreen`** — AI header card with confidence + 3 summary cards (Healthy/At Risk/Critical) + priority servers with risk scores and action buttons (Apply Alert / Suppress / Details) + recommended thresholds + detected anomalies (expandable for root cause) + bar chart forecast + disk pressure indicator. All actions wired to backend APIs.
 
-**`ThresholdsScreen`** — List of alert rules with AI badge, toggle active/paused, delete with confirmation dialog.
+**`ThresholdsScreen`** — Redesigned rule list (stats row + grouped by Active/Paused with count chips). Cards show metric, operator, threshold, severity icon, and an AI badge when suggested. Active/pause toggle, delete with confirmation. Full skeleton, error, and empty states. FAB opens the form.
 
 **`ThresholdFormScreen`** — Form with server dropdown, metric/operator/value inputs, active toggle. Supports edit and preset values from AI suggestions.
 
 **`ServerDetailScreen`** — Server header + metrics grid (storage gauge + AI risk ring) + 14-day volume line chart + recent sync log list (expandable for error details).
 
-**`SettingsScreen`** — Profile card (verified/unverified) + verify email button + preferences (push alerts, language) + copilot section + account (change password) + sign out.
+**`NotificationsScreen`** — Redesigned server-persisted feed: 3-card stats row (alerts / unread / total) + Unread/Read groups with severity-aware cards and relative time. Skeleton state, pull-to-refresh, local-fallback banner when offline — mirrors web `/notifications`.
+
+**`SettingsScreen`** — Profile card (verified/unverified) + verify email button + preferences (push alerts, language EN/FR, biometric sign-in toggle) + copilot section + account (change password) + sign out.
+
+### Localization
+
+`flutter gen-l10n` (via `l10n.yaml`) generates Dart bindings from `app_en.arb` / `app_fr.arb`. Language is user-selectable in Settings and persisted per session.
 
 ### State Management (Provider)
 
@@ -336,6 +378,7 @@ Dashboard → Settings → VerifyEmailScreen ─→ (pop true) → Settings relo
 | `InsightsProvider` | AI summary payload | `GET {ai}/insights/summary?days=30` | Yes |
 | `ThresholdsProvider` | Alert rules | `GET /api/alert-thresholds` | Yes |
 | `ServerLogsProvider` | Per-server sync logs | `GET /api/servers/{id}/sync-logs` | Per-server |
+| `LocaleProvider` | UI language (EN/FR) | SharedPreferences | Yes |
 
 ### API Service
 
@@ -483,6 +526,59 @@ The web dashboard is built with React 19 + Inertia.js 3 (server-driven SPA) + Ta
 
 ---
 
+## Testing & Performance (TESTING_EFFICIENCY)
+
+A self-contained correctness + performance suite lives in `TESTING_EFFICIENCY/` (no application code is modified). It combines **Pest 5** API tests with **k6** load/stress tests.
+
+```powershell
+.\TESTING_EFFICIENCY\run-tests.ps1 all   # Windows — runs Pest then k6 load
+./TESTING_EFFICIENCY/run-tests.sh all    # Linux/CI
+```
+
+### Pest 5 — API correctness (`SyncLogApiTest.php`)
+
+18 tests / 365 assertions, covering:
+- Ingest auth (missing/wrong token → 401, valid → 201) and validation (missing fields, unknown server, bad status, negative bytes → 422)
+- `GET /api/sync-logs` pagination, `GET /api/sync-logs/stats` aggregation, per-server filters, server run/failure counts
+- Alert threshold create/list and AI recommendation list/apply/ignore (apply persists a real `alert_thresholds` row)
+- Data integrity (100 writes persisted exactly) and read-only idempotency
+
+Setup requires Pest in the backend (dev-only, one-time):
+
+```bash
+cd backend
+composer require pestphp/pest --dev
+```
+
+### k6 — Load & stress
+
+| Test | Profile | Thresholds |
+|------|---------|-----------|
+| `load-test-k6.js` | Ramp 0→5→15 VUs over 7 min (dashboard + AI + ingest) | p95 < 500ms, p99 < 1s, ingest success > 95% |
+| `stress-test-k6.js` | 50 concurrent agents POSTing sync logs | ingest success > 95%, p95 < 1s |
+
+Environment overrides via `-e BASE_URL=`, `-e AI_URL=`, `-e INGEST_TOKEN=`; a single login in `setup()` supplies the Sanctum bearer token.
+
+### Results (see `TESTING_EFFICIENCY/REPORT.md`)
+
+A baseline k6 run failed p95 (3.32s) / p99 (5.16s) because the AI service recomputed every model per request and `GET /api/servers` synchronously called the AI service on each poll. Fixes shipped:
+
+- `ai-service/app/cache.py` — thread-safe in-memory TTL cache (summary/failure-risk/anomalies 60s, thresholds 120s, forecast 300s)
+- `ServerController` — AI failure-risk call wrapped in `Cache::remember(60s)`
+- DB migration `2026_07_31_100000_add_performance_indexes_to_sync_logs.php` — `(server_id, started_at)`, `started_at`, `status`
+
+| Metric | Baseline | After | Gain |
+|--------|----------|-------|------|
+| HTTP p(95) | 3.32s | 123ms | **27×** |
+| HTTP p(99) | 5.16s | 556ms | **9×** |
+| AI insights avg | 1,074ms | 34ms | **31×** |
+| Requests / 7 min | 1,667 | 2,647 | +59% |
+| Thresholds passing | 2/4 | **4/4** | — |
+
+The stress test is prepared but was not yet executed; load runs seed the DB with real demo data.
+
+---
+
 ## Next Steps & Recommendations
 
 Based on comprehensive codebase analysis, the following improvements are recommended:
@@ -511,9 +607,9 @@ Based on comprehensive codebase analysis, the following improvements are recomme
 
 10. **Add legal/security pages** — Privacy Policy and Terms of Service are referenced in mail templates but don't exist in the web routes.
 
-11. **Address Dart analyzer warnings** — 3 `use_build_context_synchronously` info-level warnings in `dashboard_screen.dart` and `thresholds_screen.dart` should be guarded with mounted checks.
+11. **Address Dart analyzer warnings** — 2 `use_build_context_synchronously` info-level warnings remain in `dashboard_screen.dart`; guard them with mounted checks.
 
-12. **Add health endpoint tests** — The AI service `/health` and backend welcome page are the only endpoints without functional tests.
+12. **Formalize the test suite** — `TESTING_EFFICIENCY/` holds Pest 5 + k6 coverage but is untracked and requires one-time `composer require pestphp/pest --dev`. Consider tracking it (or moving it to `backend/tests` + a k6 folder), add CI, and run the pending k6 **stress** test (50 VUs) that was prepared but not yet executed.
 
 ---
 
