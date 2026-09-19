@@ -154,6 +154,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                     _volumeChart(
                       volumePoints,
                       dashboard.volumeDayLabels,
+                      dashboard.volumeTooltipLabels,
                       dashboard.volumeFailedCounts,
                       volumeCaption.split(', ').last,
                       dashboard.volumeAverage,
@@ -185,22 +186,27 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Widget _sectionTitle(String title, {String? trailing}) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: GoogleFonts.inter(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.3),
+        Expanded(
+          child: Text(
+            title,
+            style: GoogleFonts.inter(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.3),
+          ),
         ),
         if (trailing != null)
-          Text(
-            trailing,
-            style: GoogleFonts.inter(
-                color: AppColors.secondary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600),
+          Padding(
+            padding: const EdgeInsets.only(left: 12, top: 3),
+            child: Text(
+              trailing,
+              style: GoogleFonts.inter(
+                  color: AppColors.secondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600),
+            ),
           ),
       ],
     );
@@ -451,6 +457,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   Widget _volumeChart(
     List<FlSpot> volumePoints,
     List<String> dayLabels,
+    List<String> tooltipLabels,
     List<int> failedCounts,
     String unit,
     double average,
@@ -536,17 +543,37 @@ class _DashboardScreenState extends State<DashboardScreen>
                   sideTitles: SideTitles(
                     showTitles: true,
                     interval: 1,
+                    reservedSize: 32,
                     getTitlesWidget: (val, meta) {
                       final i = val.toInt();
-                      if (i < 0 || i >= dayLabels.length) {
+                      if (val != i || i < 0 || i >= dayLabels.length) {
                         return const SizedBox.shrink();
                       }
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 8.0),
+                      // Keep both endpoints and evenly spaced dates between
+                      // them, without removing any of the tappable points.
+                      final labelCount = min(dayLabels.length,
+                          meta.parentAxisSize < 480
+                              ? 4
+                              : max(4, (meta.parentAxisSize / 72).floor()));
+                      final visibleIndices = {
+                        for (var tick = 0; tick < labelCount; tick++)
+                          labelCount == 1
+                              ? 0
+                              : (tick * (dayLabels.length - 1) /
+                                      (labelCount - 1)).round(),
+                      };
+                      if (!visibleIndices.contains(i)) {
+                        return const SizedBox.shrink();
+                      }
+                      return SideTitleWidget(
+                        axisSide: meta.axisSide,
+                        fitInside: SideTitleFitInsideData.fromTitleMeta(meta,
+                            distanceFromEdge: 0),
                         child: Text(
                           dayLabels[i],
+                          maxLines: 1,
                           style: GoogleFonts.inter(
-                              color: AppColors.outline, fontSize: 10),
+                              color: AppColors.secondary, fontSize: 10),
                         ),
                       );
                     },
@@ -583,13 +610,15 @@ class _DashboardScreenState extends State<DashboardScreen>
               borderData: FlBorderData(show: false),
               lineTouchData: LineTouchData(
                 touchTooltipData: LineTouchTooltipData(
+                  fitInsideHorizontally: true,
+                  fitInsideVertically: true,
                   getTooltipColor: (_) => AppColors.inverseSurface,
                   getTooltipItems: (touchedSpots) {
                     return touchedSpots.map((spot) {
                       final i = spot.x.toInt();
                       final label =
-                          (i >= 0 && i < dayLabels.length)
-                              ? dayLabels[i]
+                          (i >= 0 && i < tooltipLabels.length)
+                              ? tooltipLabels[i]
                               : AppLocalizations.of(context).dayX('${i + 1}');
                       final failed =
                           (i >= 0 && i < failedCounts.length)
@@ -737,50 +766,67 @@ Widget _chartHeader(BuildContext context, String unit, double trendDelta) {
 
 Widget _chartFooter(BuildContext context, String unit, double average, double peak, bool hasFailures) {
   final l10n = AppLocalizations.of(context);
-  return Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
+  return LayoutBuilder(builder: (context, constraints) {
+    final compact = constraints.maxWidth < 360;
+    final chips = <Widget>[
       if (average > 0)
         _chartChip(
           Icons.horizontal_rule,
           l10n.avgLabel(_trim(average), unit),
           AppColors.tertiary,
+          compact: compact,
         ),
       _chartChip(
         Icons.keyboard_double_arrow_up,
         l10n.peakLabel(_trim(peak), unit),
         AppColors.primary,
+        compact: compact,
       ),
       if (hasFailures)
         _chartChip(
           Icons.error_outline,
           l10n.failedDays,
           AppColors.error,
+          compact: compact,
         ),
-    ],
-  );
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < chips.length; i++) ...[
+          if (i > 0) SizedBox(width: compact ? 4 : 8),
+          Flexible(child: chips[i]),
+        ],
+      ],
+    );
+  });
 }
 
-Widget _chartChip(IconData icon, String label, Color color) {
+Widget _chartChip(IconData icon, String label, Color color, {bool compact = false}) {
   return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 10, vertical: 6),
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(20),
       border: Border.all(color: color.withValues(alpha: 0.25)),
     ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: color),
-        const SizedBox(width: 5),
-        Text(
-          label,
-          style: GoogleFonts.inter(
-              fontSize: 11, fontWeight: FontWeight.w600, color: color),
-        ),
-      ],
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: compact ? 12 : 14, color: color),
+          SizedBox(width: compact ? 3 : 5),
+          Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: GoogleFonts.inter(
+                fontSize: compact ? 10 : 11,
+                fontWeight: FontWeight.w600,
+                color: color),
+          ),
+        ],
+      ),
     ),
   );
 }

@@ -25,6 +25,9 @@ class DashboardProvider extends ChangeNotifier {
   List<String> _volumeDayLabels = [];
   List<String> get volumeDayLabels => List.unmodifiable(_volumeDayLabels);
 
+  List<String> _volumeTooltipLabels = [];
+  List<String> get volumeTooltipLabels => List.unmodifiable(_volumeTooltipLabels);
+
   List<int> _volumeFailedCounts = [];
   List<int> get volumeFailedCounts => List.unmodifiable(_volumeFailedCounts);
 
@@ -85,12 +88,15 @@ class DashboardProvider extends ChangeNotifier {
     final recentRuns = (stats['recent_runs'] as List?) ?? [];
     final rawVolumes = <double>[];
     final labels = <String>[];
+    final tooltipLabels = <String>[];
     final failedCounts = <int>[];
     if (daily.length >= 2) {
       final orderedDaily = daily.reversed.toList();
       for (var i = 0; i < orderedDaily.length; i++) {
         rawVolumes.add(_asDouble(orderedDaily[i]['total_volume']));
         labels.add(_dayLabel(orderedDaily[i]['date'] as String?));
+        tooltipLabels.add(_fullDateLabel(orderedDaily[i]['date'] as String?,
+            fallback: labels.last));
         failedCounts.add(_asInt(orderedDaily[i]['failed_count']));
       }
     } else {
@@ -98,6 +104,8 @@ class DashboardProvider extends ChangeNotifier {
       for (var i = 0; i < runs.length; i++) {
         rawVolumes.add(_asDouble(runs[i]['volume_copied_bytes']));
         labels.add(_runLabel(runs[i]['started_at'] as String?, i));
+        tooltipLabels.add(_fullDateLabel(runs[i]['started_at'] as String?,
+            fallback: labels.last, includeTime: true));
         failedCounts.add(runs[i]['status'] == 'failed' ? 1 : 0);
       }
     }
@@ -124,6 +132,7 @@ class DashboardProvider extends ChangeNotifier {
     _stats = stats;
     _volumePoints = points;
     _volumeDayLabels = labels;
+    _volumeTooltipLabels = tooltipLabels;
     _volumeFailedCounts = failedCounts;
     _volumeAverage = avg / divisor;
     _volumePeak = peak / divisor;
@@ -137,6 +146,18 @@ class DashboardProvider extends ChangeNotifier {
     if (d == null) return '';
     const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return '${weekdays[d.weekday - 1]} ${d.day}';
+  }
+
+  String _fullDateLabel(String? iso,
+      {required String fallback, bool includeTime = false}) {
+    final date = DateTime.tryParse(iso ?? '');
+    if (date == null) return fallback;
+    final day = '${date.year}-${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+    return includeTime
+        ? '$day ${date.hour.toString().padLeft(2, '0')}:'
+            '${date.minute.toString().padLeft(2, '0')}'
+        : day;
   }
 
   String _runLabel(String? iso, int index) {
