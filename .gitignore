@@ -55,6 +55,7 @@ temp/
 
 # OS-specific
 *.lnk
+
 # Model runtime copies (source of truth: ai-service/models/)
 artifacts/
 
@@ -71,3 +72,5 @@ TESTING_EFFICIENCY/
 # Model training/test data exports (regenerable)
 data/
 
+# Report docs (local only)
+docs/rapport-stage/
