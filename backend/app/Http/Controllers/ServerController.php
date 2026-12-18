@@ -33,11 +33,18 @@ class ServerController extends Controller
             ->pluck('last_sync_at', 'server_id');
 
         $riskByServer = $this->failureRiskByServer();
+        $heuristicRiskByServer = $this->heuristicRiskByServer();
 
-        return $servers->map(function (Server $server) use ($copiedByServer, $lastSyncByServer, $riskByServer) {
+        return $servers->map(function (Server $server) use ($copiedByServer, $lastSyncByServer, $riskByServer, $heuristicRiskByServer) {
             $risk = $riskByServer[$server->id] ?? null;
             $failureProbability = $risk ? (float) $risk['failure_probability'] : null;
-            $riskScore = $failureProbability !== null ? round($failureProbability * 100, 1) : null;
+            $mlRiskScore = $failureProbability !== null ? round($failureProbability * 100, 1) : null;
+            $heuristicRiskScore = isset($heuristicRiskByServer[$server->id])
+                ? (float) $heuristicRiskByServer[$server->id]
+                : null;
+            $riskScore = $mlRiskScore === null
+                ? $heuristicRiskScore
+                : ($heuristicRiskScore === null ? $mlRiskScore : max($mlRiskScore, $heuristicRiskScore));
 
             return [
                 'id' => $server->id,
@@ -78,6 +85,28 @@ class ServerController extends Controller
 
                 return collect($response->json('predictions', []))
                     ->keyBy('server_id')
+                    ->all();
+            } catch (\Throwable) {
+                return [];
+            }
+        });
+    }
+
+    private function heuristicRiskByServer(): array
+    {
+        return Cache::remember('ai.insights-risk.by-server', now()->addSeconds(60), function () {
+            $baseUrl = rtrim((string) config('services.ai.url', env('AI_SERVICE_URL', 'http://127.0.0.1:8001')), '/');
+
+            try {
+                $response = Http::timeout(5)->get("{$baseUrl}/insights/summary", ['days' => 30]);
+                if (! $response->ok()) {
+                    return [];
+                }
+
+                return collect($response->json('priority_servers', []))
+                    ->mapWithKeys(fn ($row) => [
+                        (int) $row['server_id'] => (float) $row['risk_score'],
+                    ])
                     ->all();
             } catch (\Throwable) {
                 return [];

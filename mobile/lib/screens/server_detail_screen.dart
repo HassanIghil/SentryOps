@@ -494,8 +494,10 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
   }
 
   Widget _historyChart(List<SyncLog> syncLogs) {
-    final rawVolumes = syncLogs
-        .take(14)
+    // syncLogs are newest-first; plot the newest 14 oldest->newest so the
+    // x-axis runs -13d (left) .. Today (right).
+    final chronological = syncLogs.take(14).toList().reversed.toList();
+    final rawVolumes = chronological
         .map((e) => e.volumeCopiedBytes.toDouble())
         .toList();
     final maxVol = rawVolumes.fold<double>(0, (a, b) => a > b ? a : b);

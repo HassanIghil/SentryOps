@@ -143,10 +143,22 @@ class _InsightsScreenState extends State<InsightsScreen>
         final forecast = _list(data['volume_forecast']);
         final projections = _list(data['disk_usage_projection']);
         final status = _string(summary['status'], 'stable');
-        final healthy =
-            (servers.length - _int(summary['at_risk_servers']))
-                .clamp(0, 999)
-                .toInt();
+        // Derive mutually exclusive buckets from the priority list itself so
+        // healthy + atRisk + critical always equals the number of servers
+        // (backend at_risk_servers counts risk >= 30 including critical).
+        final criticalCount = servers
+            .where((s) => _double(s['risk_score']) >= 80)
+            .length;
+        final atRiskCount = servers
+            .where(
+              (s) =>
+                  _double(s['risk_score']) >= 30 &&
+                  _double(s['risk_score']) < 80,
+            )
+            .length;
+        final healthyCount = servers
+            .where((s) => _double(s['risk_score']) < 30)
+            .length;
 
         return RefreshIndicator(
           onRefresh: _refresh,
@@ -160,9 +172,9 @@ class _InsightsScreenState extends State<InsightsScreen>
                 _header(summary, status),
                 const SizedBox(height: 14),
                 _summaryCards(
-                  healthy,
-                  _int(summary['at_risk_servers']),
-                  _int(summary['critical_servers']),
+                  healthyCount,
+                  atRiskCount,
+                  criticalCount,
                 ),
                 const SizedBox(height: 22),
                 _sectionHeader('Priority Servers', Icons.warning_amber_rounded),
@@ -453,7 +465,9 @@ class _InsightsScreenState extends State<InsightsScreen>
               ),
               const SizedBox(width: 8),
               _badge(
-                '${risk.toStringAsFixed(0)}% ${risk >= 65
+                '${risk.toStringAsFixed(0)}% ${risk >= 80
+                    ? 'CRITICAL'
+                    : risk >= 55
                     ? 'HIGH'
                     : risk >= 30
                     ? 'MEDIUM'
@@ -704,13 +718,34 @@ if (_appliedStatus(server) == 'applied')
     List<Map<String, dynamic>> projections,
   ) {
     final l10n = AppLocalizations.of(context);
-    final rawValues =
-        forecast
-            .map(
-              (item) =>
-                  _double(item['volume'] ?? item['forecast_volume_bytes']),
-            )
-            .toList();
+    // Aggregate per-day totals across servers, capped at the last 15 days,
+    // so 3 servers x N days never renders as 3N crammed bars.
+    final totalsByDay = <String, double>{};
+    for (final item in forecast) {
+      final day = item['day']?.toString() ?? '';
+      if (day.isEmpty) continue;
+      totalsByDay[day] =
+          (totalsByDay[day] ?? 0) +
+          _double(item['volume'] ?? item['forecast_volume_bytes']);
+    }
+    final sortedDays = totalsByDay.keys.toList()..sort();
+    final cappedDays =
+        sortedDays.length > 15
+            ? sortedDays.sublist(sortedDays.length - 15)
+            : sortedDays;
+    final dayLabels = [
+      for (final d in cappedDays)
+        d.length >= 10 ? '${d.substring(8, 10)}/${d.substring(5, 7)}' : d,
+    ];
+    final rawValues = [for (final d in cappedDays) totalsByDay[d]!];
+    final barWidth =
+        cappedDays.length <= 7
+            ? 18.0
+            : cappedDays.length <= 10
+            ? 14.0
+            : 10.0;
+    final labelInterval =
+        cappedDays.length <= 8 ? 1 : (cappedDays.length / 8).ceil();
     final disk =
         projections.isNotEmpty ? _double(projections.last['usage_percent']) : 0;
 
@@ -773,25 +808,40 @@ if (_appliedStatus(server) == 'applied')
                         sideTitles: SideTitles(
                           showTitles: true,
                           reservedSize: 24,
-                          getTitlesWidget:
-                              (value, meta) => Text(
-                                'D${value.toInt()}',
-                                style: const TextStyle(fontSize: 10),
-                              ),
+                          interval: labelInterval.toDouble(),
+                          getTitlesWidget: (value, meta) {
+                            final i = value.toInt() - 1;
+                            if (i < 0 || i >= dayLabels.length) {
+                              return const SizedBox.shrink();
+                            }
+                            if (i % labelInterval != 0) {
+                              return const SizedBox.shrink();
+                            }
+                            return Text(
+                              dayLabels[i],
+                              style: const TextStyle(fontSize: 10),
+                            );
+                          },
                         ),
                       ),
                     ),
                     barTouchData: BarTouchData(
                       touchTooltipData: BarTouchTooltipData(
-                        getTooltipItem: (group, groupIndex, rod, rodIndex) =>
-                            BarTooltipItem(
-                              '${rod.toY.toStringAsFixed(0)} $unit',
-                              TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
+                        getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                          final label =
+                              groupIndex >= 0 &&
+                                      groupIndex < dayLabels.length
+                                  ? dayLabels[groupIndex]
+                                  : 'D${group.x}';
+                          return BarTooltipItem(
+                            '$label\n${rod.toY.toStringAsFixed(0)} $unit',
+                            const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
                             ),
+                          );
+                        },
                       ),
                     ),
                     barGroups:
@@ -801,7 +851,7 @@ if (_appliedStatus(server) == 'applied')
                             barRods: [
                               BarChartRodData(
                                 toY: entry.value,
-                                width: 18,
+                                width: barWidth,
                                 color: AppColors.tertiary,
                                 borderRadius: BorderRadius.circular(3),
                               ),
@@ -1047,50 +1097,11 @@ if (_appliedStatus(server) == 'applied')
 
   Future<void> _showSuppressSheet(Map<String, dynamic> item) async {
     final l10n = AppLocalizations.of(context);
-    final controller = TextEditingController();
     final reason = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 18,
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.suppressSignal,
-                style: GoogleFonts.inter(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: l10n.reason,
-                  hintText: l10n.whyIgnored,
-                ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed:
-                    () => Navigator.pop(sheetContext, controller.text.trim()),
-                child: Text(l10n.suppress),
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (_) => const _SuppressReasonSheet(),
     );
-    controller.dispose();
     if (reason != null && reason.isNotEmpty && mounted) {
       setState(() {
         final key = '${item['server_id']}_${item['metric']}';
@@ -1127,4 +1138,65 @@ if (_appliedStatus(server) == 'applied')
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// Suppress-reason bottom sheet.
+///
+/// Owns its [TextEditingController] and disposes it in [State.dispose],
+/// which runs only after the sheet's exit animation has unmounted the
+/// subtree. Disposing right after `showModalBottomSheet` resolves crashes
+/// with "used after being disposed" because the TextField is still being
+/// rebuilt during the exit animation.
+class _SuppressReasonSheet extends StatefulWidget {
+  const _SuppressReasonSheet();
+
+  @override
+  State<_SuppressReasonSheet> createState() => _SuppressReasonSheetState();
+}
+
+class _SuppressReasonSheetState extends State<_SuppressReasonSheet> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 18,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.suppressSignal,
+            style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: l10n.reason,
+              hintText: l10n.whyIgnored,
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _controller.text.trim()),
+            child: Text(l10n.suppress),
+          ),
+        ],
+      ),
+    );
+  }
 }

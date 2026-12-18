@@ -122,60 +122,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<String?> _confirmPasswordDialog(String email) async {
-    final controller = TextEditingController();
     final messenger = ScaffoldMessenger.of(context);
     final api = context.read<ApiService>();
     final result = await showDialog<String>(
       context: context,
-      builder: (ctx) {
-        final l10n = AppLocalizations.of(ctx);
-        return AlertDialog(
-          title: Text(
-            l10n.enableBiometricConfirmTitle,
-            style: GoogleFonts.inter(fontWeight: FontWeight.w700),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                l10n.enableBiometricConfirmSubtitle,
-                style: GoogleFonts.inter(color: AppColors.secondary, fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: controller,
-                obscureText: true,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: l10n.confirmPassword,
-                  prefixIcon: const Icon(Icons.lock_outline, size: 20),
-                  filled: true,
-                  fillColor: AppColors.surfaceContainer,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: AppColors.outline.withValues(alpha: 0.35),
-                    ),
-                  ),
-                ),
-                onSubmitted: (v) => Navigator.pop(ctx, v),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, controller.text),
-              child: Text(l10n.confirm),
-            ),
-          ],
-        );
-      },
+      builder: (_) => const _ConfirmPasswordDialog(),
     );
-    controller.dispose();
     if (result == null || result.isEmpty) return null;
     final ok = await api.login(email, result);
     if (ok.success) return result;
@@ -738,5 +690,81 @@ onChanged: PushService.isSupported
       await CacheStore.clear();
       navigator.pushReplacementNamed('/');
     }
+  }
+}
+
+/// Biometric-confirm password dialog.
+///
+/// Owns its [TextEditingController] and disposes it in [State.dispose],
+/// which runs only after the dialog's exit animation has unmounted the
+/// subtree. Disposing right after `showDialog` resolves crashes with
+/// "used after being disposed" because the TextField is still being
+/// rebuilt during the exit animation.
+class _ConfirmPasswordDialog extends StatefulWidget {
+  const _ConfirmPasswordDialog();
+
+  @override
+  State<_ConfirmPasswordDialog> createState() => _ConfirmPasswordDialogState();
+}
+
+class _ConfirmPasswordDialogState extends State<_ConfirmPasswordDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(
+        l10n.enableBiometricConfirmTitle,
+        style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            l10n.enableBiometricConfirmSubtitle,
+            style: GoogleFonts.inter(
+              color: AppColors.secondary,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            obscureText: true,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: l10n.confirmPassword,
+              prefixIcon: const Icon(Icons.lock_outline, size: 20),
+              filled: true,
+              fillColor: AppColors.surfaceContainer,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: AppColors.outline.withValues(alpha: 0.35),
+                ),
+              ),
+            ),
+            onSubmitted: (v) => Navigator.pop(context, v),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: Text(l10n.confirm),
+        ),
+      ],
+    );
   }
 }

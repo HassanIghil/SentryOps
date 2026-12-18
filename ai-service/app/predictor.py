@@ -21,6 +21,8 @@ def _value_col(artifact: dict) -> str:
 
 def _build_lag_features(logs: pd.DataFrame, artifact: dict) -> pd.DataFrame:
     features = artifact.get("features", [])
+    if logs.empty or "started_at" not in logs.columns:
+        return pd.DataFrame()
     df = logs.copy()
     df["started_at"] = pd.to_datetime(df["started_at"], utc=True, errors="coerce")
     df = df.dropna(subset=["started_at"]).sort_values(["server_id", "started_at", "id"]).copy()
@@ -44,6 +46,8 @@ def predict_failure_risk(logs: pd.DataFrame) -> dict:
     scaler = artifact.get("scaler")
     features = artifact.get("features", [])
     if not features: return {"model_available": True, "predictions": [], "reason": "No features in artifact"}
+    if logs.empty or "started_at" not in logs.columns:
+        return {"model_available": True, "predictions": [], "reason": "No usable sync logs"}
     df = _build_lag_features(logs, artifact)
     if df.empty: return {"model_available": True, "predictions": [], "reason": "No usable sync logs"}
     latest = df.groupby("server_id", as_index=False).tail(1)

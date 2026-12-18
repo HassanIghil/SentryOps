@@ -259,7 +259,8 @@ class SyncLogController extends Controller
 
         return SyncLog::where('server_id', $serverId)
             ->with('server')
-            ->orderBy('created_at', 'desc')
+            ->orderBy('started_at', 'desc')
+            ->orderBy('id', 'desc')
             ->paginate(50);
     }
 }

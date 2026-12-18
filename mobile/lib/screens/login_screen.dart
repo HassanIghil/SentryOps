@@ -440,6 +440,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                             TextField(
                               controller: _email,
                               keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
                               autocorrect: false,
                               style: GoogleFonts.inter(fontSize: 14),
                               decoration: InputDecoration(

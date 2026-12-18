@@ -36,7 +36,37 @@ class _OtpCodeFieldState extends State<OtpCodeField> {
     super.initState();
     _controllers =
         List.generate(widget.length, (_) => TextEditingController());
-    _focusNodes = List.generate(widget.length, (_) => FocusNode());
+    _focusNodes = List.generate(
+      widget.length,
+      (index) => FocusNode(
+        onKeyEvent: (node, event) => _handleKeyEvent(index, event),
+      ),
+    );
+  }
+
+  KeyEventResult _handleKeyEvent(int index, KeyEvent event) {
+    if (event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+
+    if (event.logicalKey == LogicalKeyboardKey.backspace ||
+        event.logicalKey == LogicalKeyboardKey.delete) {
+      if (_controllers[index].text.isEmpty) {
+        if (index > 0) {
+          _controllers[index - 1].clear();
+          _focusNodes[index - 1].requestFocus();
+          widget.onChanged?.call(_value);
+          setState(() {});
+          return KeyEventResult.handled;
+        }
+      } else {
+        _controllers[index].clear();
+        widget.onChanged?.call(_value);
+        setState(() {});
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
   }
 
   @override

@@ -17,7 +17,6 @@ class GenerateBackupLogs extends Command
         $servers = [
             ['id' => 1, 'hostname' => 'srv-backup-01.gmsoft.local', 'name' => 'Backup Server 01', 'avg_volume' => 10_737_418_240, 'std_volume' => 2_147_483_648, 'avg_duration' => 180, 'std_duration' => 60],
             ['id' => 2, 'hostname' => 'srv-backup-02.gmsoft.local', 'name' => 'Backup Server 02', 'avg_volume' => 10_737_418_240, 'std_volume' => 4_294_967_296, 'avg_duration' => 360, 'std_duration' => 120],
-            ['id' => 3, 'hostname' => 'srv-db-replica.gmsoft.local', 'name' => 'DB Replica', 'avg_volume' => 5_368_709_120, 'std_volume' => 1_073_741_824, 'avg_duration' => 180, 'std_duration' => 60],
         ];
 
         $this->info("Generating $days days of sync logs for " . count($servers) . " servers...");

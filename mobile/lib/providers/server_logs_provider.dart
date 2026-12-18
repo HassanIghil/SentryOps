@@ -21,6 +21,19 @@ class ServerLogsProvider extends ChangeNotifier {
 
   String _cacheKeyFor(int serverId) => 'server_logs:$serverId';
 
+  /// Newest backup first: started_at desc, tie-break id desc. Applied to
+  /// both fresh API payloads and disk-cache fallbacks so the Server Detail
+  /// list (and anything reading [logsFor]) is always chronological
+  /// regardless of backend/cache ordering.
+  static List<SyncLog> _sortedNewestFirst(List<SyncLog> logs) {
+    final copy = List<SyncLog>.of(logs);
+    copy.sort((a, b) {
+      final byTime = b.startedAt.compareTo(a.startedAt);
+      return byTime != 0 ? byTime : b.id.compareTo(a.id);
+    });
+    return copy;
+  }
+
   List<SyncLog> logsFor(int serverId) =>
       List.unmodifiable(_logs[serverId] ?? const []);
   bool isLoadingFor(int serverId) => _loading[serverId] ?? false;
@@ -37,7 +50,9 @@ class ServerLogsProvider extends ChangeNotifier {
 
     try {
       final json = await _api.getServerSyncLogs(serverId);
-      _logs[serverId] = json.map((j) => SyncLog.fromJson(j)).toList();
+      _logs[serverId] = _sortedNewestFirst(
+        json.map((j) => SyncLog.fromJson(j)).toList(),
+      );
       ConnectivityService.instance.noteDataSync(DateTime.now());
       await CacheStore.put(_cacheKeyFor(serverId), json);
       _loaded[serverId] = true;
@@ -45,10 +60,12 @@ class ServerLogsProvider extends ChangeNotifier {
     } catch (e) {
       final cached = await CacheStore.get(_cacheKeyFor(serverId));
       if (cached != null && cached.data is List) {
-        _logs[serverId] = (cached.data as List)
-            .whereType<Map<String, dynamic>>()
-            .map((j) => SyncLog.fromJson(j))
-            .toList();
+        _logs[serverId] = _sortedNewestFirst(
+          (cached.data as List)
+              .whereType<Map<String, dynamic>>()
+              .map((j) => SyncLog.fromJson(j))
+              .toList(),
+        );
         _loaded[serverId] = true;
         _errors[serverId] = null;
         ConnectivityService.instance.noteDataSync(cached.savedAt);

@@ -71,7 +71,7 @@
       DB_USER: ${DB_USERNAME:-sentry}
       DB_PASSWORD: ${DB_PASSWORD:-secret}
       ANOMALY_CONTAMINATION: "0.05"
-      FORECAST_HORIZON_DAYS: "7"
+      FORECAST_HORIZON_DAYS: "15"
       MIN_SAMPLES_FOR_INSIGHT: "14"
       MODEL_PATH: /models/failure_logistic.joblib
     volumes:
