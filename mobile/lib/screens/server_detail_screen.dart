@@ -219,18 +219,11 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
   }
 
   Widget _metricsGrid(Server s, List<SyncLog> syncLogs) {
-    double? diskRatio;
-    if (s.diskTotalBytes != null &&
-        s.diskUsedBytes != null &&
-        s.diskTotalBytes! > 0) {
-      diskRatio = s.diskUsedBytes! / s.diskTotalBytes!;
-    }
-
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: _storageCard(s, diskRatio)),
+          Expanded(child: _storageCard(s)),
           const SizedBox(width: 12),
           Expanded(
             child: s.riskScore != null
@@ -242,15 +235,13 @@ class _ServerDetailScreenState extends State<ServerDetailScreen>
     );
   }
 
-  Widget _storageCard(Server s, double? diskRatio) {
-    final pct =
-        diskRatio != null ? (diskRatio * 100).toStringAsFixed(0) : '--';
-    final used = s.diskUsedBytes != null
-        ? formatBytes(s.diskUsedBytes!)
-        : '--';
-    final total = s.diskTotalBytes != null
-        ? formatBytes(s.diskTotalBytes!)
-        : '--';
+  Widget _storageCard(Server s) {
+    final usedBytes = s.copiedBytes > 0 ? s.copiedBytes : (s.diskUsedBytes?.toDouble() ?? 0);
+    final totalBytes = s.diskTotalBytes?.toDouble() ?? 0;
+    final diskRatio = totalBytes > 0 ? usedBytes / totalBytes : null;
+    final pct = diskRatio != null ? (diskRatio * 100).toStringAsFixed(0) : '--';
+    final used = usedBytes > 0 ? formatBytes(usedBytes.round()) : '--';
+    final total = totalBytes > 0 ? formatBytes(totalBytes.round()) : '--';
 
     return Container(
       padding: const EdgeInsets.all(20),

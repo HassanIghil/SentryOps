@@ -435,9 +435,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                       ),
                       const SizedBox(height: 12),
                       if (s.diskTotalBytes != null &&
-                          s.diskUsedBytes != null)
+                          s.copiedBytes > 0)
                         Text(
-                          '${formatBytes(s.diskUsedBytes!)}/${formatBytes(s.diskTotalBytes!)}\n${formatBytes(s.copiedBytes)} copied',
+                          '${formatBytes(s.copiedBytes.round())}/${formatBytes(s.diskTotalBytes!)}',
                           style: GoogleFonts.inter(
                               color: AppColors.outline,
                               fontSize: 11,
